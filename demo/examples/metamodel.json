@@ -1,0 +1,25 @@
+{
+  "loop": -1,
+  "states": [
+    {
+      "types": [
+        { "name": "Int", "parent": "univ", "atoms": [] },
+        { "name": "P", "parent": "univ", "atoms": ["P"] },
+        { "name": "Person", "parent": "univ", "atoms": ["Person"] },
+        { "name": "R", "parent": "univ", "atoms": ["R"] },
+        { "name": "set", "parent": "univ", "atoms": ["Student"] },
+        { "name": "String", "parent": "univ", "atoms": [] },
+        { "name": "Student", "parent": "set", "atoms": ["Student"] },
+        { "name": "univ", "parent": null, "atoms": ["P", "Person", "R", "Student"] },
+        { "name": "seq/Int", "parent": "Int", "atoms": [] }
+      ],
+      "sets": [],
+      "rels": [
+        { "owner": "set", "name": "in", "types": [["set", "univ"]], "atoms": [["Student", "P"], ["Student", "R"]] },
+        { "owner": "Person", "name": "knows", "types": [["Person", "Person"]], "atoms": [["Person", "Person"]] },
+        { "owner": "Person", "name": "ternary", "types": [["Person", "Person", "R"]], "atoms": [["Person", "Person", "R"]] },
+        { "owner": "Person", "name": "visits", "types": [["Person", "R"]], "atoms": [["Person", "R"]] }
+      ]
+    }
+  ]
+}

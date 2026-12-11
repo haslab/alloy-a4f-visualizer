@@ -1,5 +1,5 @@
 import { iconMarkup } from './icons.js'
-import { displayName } from './displayName.js'
+import { atomDisplayName, displayName } from './displayName.js'
 
 /**
  * Per-type projection navigation. Each projected type owns an independent
@@ -39,7 +39,7 @@ export function createProjectionControls(container, { controller, atomsForType }
             const atom = document.createElement('span')
             atom.className = 'projection-focused-atom'
             atom.setAttribute('aria-live', 'polite')
-            atom.textContent = assignments[type]
+            atom.textContent = atomDisplayName(assignments[type], type, atoms.length === 1)
 
             const next = document.createElement('button')
             next.type = 'button'

@@ -84,14 +84,11 @@ metadata is preserved without adding validation constraints. See the [rendering 
 Only top-level, non-mutable types are projectable, matching the Alloy GUI.
 The input adapter lowers full membership and union alternatives to the extracted
 renderer's existing typed variants, with one node per atom at its deepest
-primitive type. Layout, theme management, controls and projection algorithm are
-unchanged. `projectInstance` returns this private rendering representation, not a
-document for interchange or persistence. Do not serialize its result as shared
-JSON; store the original document and projection assignments instead.
+primitive type. `projectInstance` returns this private rendering representation, not a document for interchange or persistence.
 
 Public document loading checks the basic shape needed by the renderer and copies
 the input without mutating it. Full structural and semantic validation belongs
-to the independent Alloy Instance Format project, not this visualizer.
+to the independent Alloy Instance Format project.
 
 Import the stylesheet using
 `alloy-a4f-visualizer/src/visualizer.css`; this physical path also works with Meteor.

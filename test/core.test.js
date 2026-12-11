@@ -403,7 +403,7 @@ describe('Alloy visualizer core', function() {
         }))
         const renderer = {
             nodes: () => nodes,
-            layout: () => undefined
+            layout: () => ({ run() {} })
         }
         const positions = createPositionStore()
         positions.capture(renderer)

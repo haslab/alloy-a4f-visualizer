@@ -62,13 +62,8 @@ Both instances and traces have the same shape:
 The specification and JSON Schema are owned by the independent
 [Alloy Instance Format project](https://github.com/haslab/alloy-instance-format)
 (version 0.1.0). See its format semantics
-and conformance fixtures. The [local examples](demo/examples/) exercise rendering;
-the [metamodel example](demo/examples/metamodel.json) was produced by Alloy
-Studio's Analysis Server from its `visualization-static.als` test model, using
-the Analyzer's metamodel reader. It is rendered as an ordinary instance.
-the [API reference](docs/API.md#instance-format) describes consumer integration.
-This working candidate targets that format. Existing API/host integrations
-must be adapted before updating their pinned visualizer dependency.
+and conformance fixtures. The [local examples](demo/examples/) exercise rendering.
+The [API reference](docs/API.md#instance-format) describes consumer integration.
 
 ## Development
 
@@ -97,14 +92,12 @@ ALLOY_WEB_API_URL=http://localhost:4001 npm run test:projection
 
 The API is only needed for this integration test, not for the demo or rendering.
 Without `ALLOY_WEB_API_URL`, the ordinary test suite skips this comparison.
-The live oracle also needs the producer to emit the shared format;
-producer migration is pending and old flat relation typing is not accepted as
-public visualizer input.
+The live oracle needs the API version that emits the shared format;
+old flat relation typing is not accepted as public visualizer input.
 
 ## Credits and licensing
 
-Source code is licensed under the [MIT License](LICENSE), preserving the
-original Alloy4Fun copyright notice.
+Source code is licensed under the [MIT License](LICENSE).
 
 Rendering uses [Cytoscape.js](https://js.cytoscape.org/). Navigation uses the
 official Font Awesome Free 5.6.3 SVG icons by Fonticons, Inc., bundled locally

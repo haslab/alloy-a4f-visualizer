@@ -97,18 +97,12 @@ export function createPositionStore({ onChange } = {}) {
     }
 }
 
-/**
- * Applies a renderer layout and restores known atom positions afterwards.
- * Cytoscape 2.x executes layout() immediately; newer adapters may return a
- * layout object requiring run(), so both renderer conventions are supported.
- */
+/** Applies a Cytoscape 3 layout and restores known atom positions afterwards. */
 export function applyLayout(renderer, options = {}, positionStore, onStop) {
     if (!renderer || typeof renderer.layout !== 'function') throw new TypeError('A layout-capable renderer is required')
     const layout = renderer.layout(options)
     if (onStop) layout.one('layoutstop', onStop)
-    // Cytoscape 2 runs layouts from layout(); newer Cytoscape versions return
-    // a layout object. Supporting both is part of the portability boundary.
-    if (layout && typeof layout.run === 'function') layout.run()
+    layout.run()
     if (positionStore) positionStore.apply(renderer)
     return layout
 }

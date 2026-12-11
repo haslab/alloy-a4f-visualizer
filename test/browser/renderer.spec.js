@@ -232,6 +232,7 @@ test('projection refits the canvas and only exposes navigation while projected',
     await page.evaluate(() => window.visualizer.projection.setProjection({ Person: 'Person$0' }))
     await settle(page)
     await expect(page.locator('.alloy-projection-controls')).toBeVisible()
+    await expect(page.locator('.projection-focused-atom')).toHaveText('Person0')
     expect(await page.evaluate(() => window.testGraph.getElementById('Room$0').length)).toBe(1)
     await expectFitted(page)
     await page.evaluate(() => { window.testGraph.zoom(100); window.testGraph.pan({ x: 9000, y: 9000 }) })
