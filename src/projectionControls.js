@@ -1,4 +1,5 @@
 import { iconMarkup } from './icons.js'
+import { displayName } from './displayName.js'
 
 /**
  * Per-type projection navigation. Each projected type owns an independent
@@ -19,18 +20,18 @@ export function createProjectionControls(container, { controller, atomsForType }
             const group = document.createElement('div')
             group.className = 'projection-type-control'
             group.setAttribute('role', 'group')
-            group.setAttribute('aria-label', `Projection for ${type}`)
+            group.setAttribute('aria-label', `Projection for ${displayName(type)}`)
 
             const label = document.createElement('span')
             label.className = 'projection-type-label'
-            label.textContent = type
+            label.textContent = displayName(type)
 
             const atoms = atomsForType(type)
             const index = atoms.indexOf(assignments[type])
             const previous = document.createElement('button')
             previous.type = 'button'
             previous.className = 'cbutton projection-atom-button'
-            previous.setAttribute('aria-label', `Previous ${type} atom`)
+            previous.setAttribute('aria-label', `Previous ${displayName(type)} atom`)
             previous.innerHTML = iconMarkup('step-backward')
             previous.disabled = index <= 0
             previous.addEventListener('click', () => controller.selectPrevious(type, atomsForType(type)))
@@ -43,7 +44,7 @@ export function createProjectionControls(container, { controller, atomsForType }
             const next = document.createElement('button')
             next.type = 'button'
             next.className = 'cbutton projection-atom-button'
-            next.setAttribute('aria-label', `Next ${type} atom`)
+            next.setAttribute('aria-label', `Next ${displayName(type)} atom`)
             next.innerHTML = iconMarkup('step-forward')
             next.disabled = index < 0 || index >= atoms.length - 1
             next.addEventListener('click', () => controller.selectNext(type, atomsForType(type)))

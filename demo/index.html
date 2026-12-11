@@ -14,15 +14,17 @@
 </head>
 <body>
   <h1>Alloy visualizer</h1>
-  <p>Load a canonical instance/trace or an Alloy4Fun execution response.</p>
+  <p>Load an Alloy Instance Format document. Solver response envelopes must be unwrapped by the host.</p>
   <select id="example" aria-label="Example JSON">
     <option value="">Choose an example...</option>
     <option value="instance.json">Single instance</option>
+    <option value="metamodel.json">Analyzer metamodel instance</option>
     <option value="trace.json">Looping trace</option>
     <option value="projection-trace.json">Projection over static types in a trace</option>
     <option value="higher-arity.json">Higher-arity labels, parallel edges and subsets</option>
     <option value="higher-arity-trace.json">Higher-arity labels in a looping trace</option>
-    <option value="execution.json">Alloy4Fun execution response</option>
+    <option value="unions-and-skolems.json">Union subsets, overloaded fields and skolems</option>
+    <option value="execution.json">Single-state document with optional annotations</option>
   </select>
   <input id="file" type="file" accept="application/json,.json">
   <textarea id="json" aria-label="Instance JSON"></textarea>

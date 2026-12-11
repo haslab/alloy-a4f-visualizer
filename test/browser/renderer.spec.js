@@ -74,6 +74,30 @@ test('demo navigation uses official inline SVGs without icon CSS or font request
     await expect(page.getByRole('button', { name: 'Next trace state', exact: true })).toBeEnabled()
 })
 
+test('projection assignments survive document replacement and preference restoration', async ({ page }) => {
+    await load(page, 'instance.json')
+    await page.evaluate(() => window.visualizer.projection.setProjection({ Person: 'Person$1' }))
+    const saved = await page.evaluate(() => window.visualizer.preferences())
+    expect(saved.projection).toEqual({ assignments: { Person: 'Person$1' } })
+
+    await page.evaluate(async () => {
+        const document = await (await fetch('/demo/examples/instance.json')).json()
+        window.visualizer.setDocument(document)
+    })
+    expect(await page.evaluate(() => window.visualizer.projection.snapshot().assignments))
+        .toEqual({ Person: 'Person$1' })
+
+    await page.evaluate(async saved => {
+        const instanceDocument = await (await fetch('/demo/examples/instance.json')).json()
+        window.visualizer.destroy()
+        const { createVisualizer } = await import('/src/index.js')
+        window.visualizer = createVisualizer(document.getElementById('graph'), { preferences: saved })
+        window.visualizer.setDocument(instanceDocument)
+    }, saved)
+    expect(await page.evaluate(() => window.visualizer.projection.snapshot().assignments))
+        .toEqual({ Person: 'Person$1' })
+})
+
 test('higher-arity labels render distinctly, including parallel edges and a self-loop', async ({ page }) => {
     await load(page, 'higher-arity.json')
     const labels = await page.evaluate(() => window.testGraph.edges().map(edge => edge.style('label')))
@@ -151,6 +175,58 @@ test('trace navigation preserves viewport and positions of temporarily absent at
     expect(await page.evaluate(() => window.testGraph.getElementById('Node$1').position())).toEqual({ x: 320, y: 180 })
 })
 
+test('looping trace changes the displayed Node atoms', async ({ page }) => {
+    await page.goto('/')
+    await page.selectOption('#example', 'trace.json')
+    await expect(page.locator('#status')).toHaveText('Loaded 3 states.')
+    await settle(page)
+    const nodes = () => page.evaluate(() => document.getElementById('graph')._cyreg.cy.nodes().map(node => node.id()).sort())
+    expect(await nodes()).toEqual(['Node$0'])
+    await page.getByRole('button', { name: 'Next trace state', exact: true }).click()
+    expect(await nodes()).toEqual(['Node$0', 'Node$1'])
+    await page.getByRole('button', { name: 'Next trace state', exact: true }).click()
+    expect(await nodes()).toEqual(['Node$0'])
+    await page.getByRole('button', { name: 'Next trace state', exact: true }).click()
+    expect(await nodes()).toEqual(['Node$0', 'Node$1'])
+})
+
+test('looping trace updates after navigation during initial layout', async ({ page }) => {
+    await page.goto('/')
+    await page.selectOption('#example', 'instance.json')
+    await expect(page.locator('#status')).toHaveText('Loaded 1 state.')
+    await page.selectOption('#example', 'trace.json')
+    await expect(page.locator('#status')).toHaveText('Loaded 3 states.')
+    await page.getByRole('button', { name: 'Next trace state', exact: true }).click()
+    await settle(page)
+    expect(await page.evaluate(() => document.getElementById('graph')._cyreg.cy.nodes().map(node => node.id()).sort()))
+        .toEqual(['Node$0', 'Node$1'])
+    await expect.poll(() => page.evaluate(() => document.getElementById('graph')._cyreg.cy.nodes(':visible').map(node => node.id()).sort()))
+        .toEqual(['Node$0', 'Node$1'])
+})
+
+test('overloaded skolem records have independent edge themes', async ({ page }) => {
+    await page.goto('/test/browser/harness.html')
+    await page.waitForFunction(() => window.visualizer && window.testGraph)
+    await page.evaluate(() => window.visualizer.setDocument({
+        states: [{
+            types: [{ name: 'A', parent: null, atoms: ['A0', 'A1'] }], sets: [], rels: [],
+            skolems: [
+                { name: '$same', types: [['A', 'A']], atoms: [['A0', 'A1']] },
+                { name: '$same', types: [['A', 'A']], atoms: [['A1', 'A0']] }
+            ]
+        }], loop: -1
+    }))
+    await settle(page)
+    expect(await page.evaluate(() => window.testGraph.edges().map(edge => edge.data('skolemIndex')))).toEqual([0, 1])
+    await page.evaluate(() => window.testGraph.edges().first().emit('cxttap'))
+    const picker = page.locator('.alloy-visualizer-menu .changeAtomColorPicker')
+    await picker.selectOption('#FF4136', { force: true })
+    expect(await page.evaluate(() => window.testGraph.edges().map(edge => edge.style('line-color'))))
+        .toEqual(['rgb(255,65,54)', 'rgb(0,116,217)'])
+    expect(await page.evaluate(() => window.visualizer.preferences().relationSettings.edgeColors
+        .find(setting => setting.color === '#FF4136')?.relation)).toBe('skolem:0:$same')
+})
+
 test('projection refits the canvas and only exposes navigation while projected', async ({ page }) => {
     await load(page, 'instance.json')
     await page.evaluate(() => window.visualizer.projection.setProjection({ Person: 'Person$0' }))
@@ -211,7 +287,7 @@ test('invalid document replacements preserve the document and saved positions', 
         try { window.visualizer.setDocument({ states: [], loop: -1 }) }
         catch (error) { return error.message }
     })
-    expect(message).toContain('exactly one state')
+    expect(message).toContain('states must not be empty')
     expect(await page.evaluate(() => window.visualizer.snapshot())).toEqual(before)
     await load(page, 'trace.json')
     await page.getByRole('button', { name: 'Next trace state', exact: true }).click()
@@ -226,4 +302,21 @@ test('renderer follows host pane size changes', async ({ page }) => {
         host.style.height = '350px'
     })
     await expect.poll(() => page.evaluate(() => [window.testGraph.width(), window.testGraph.height()])).toEqual([598, 348])
+})
+
+test('shared union/skolem input renders inherited membership once and preserves projection UX', async ({ page }) => {
+    await load(page, 'unions-and-skolems.json')
+    const graph = await page.evaluate(() => ({
+        nodes: window.testGraph.nodes().map(node => node.data()),
+        edges: window.testGraph.edges().map(edge => edge.data())
+    }))
+    expect(graph.nodes).toHaveLength(3)
+    expect(graph.edges).toHaveLength(6)
+    expect(graph.nodes.find(node => node.id === 'A$0').subsetSigs).toContain('$witness:this/A')
+    expect(new Set(graph.edges.filter(edge => edge.relation === 'r').map(edge => edge.owner))).toEqual(new Set(['this/X', 'this/C']))
+    await expectFitted(page)
+    await page.evaluate(() => window.visualizer.projection.setProjection({ 'this/A': 'A$0' }))
+    await settle(page)
+    expect(await page.evaluate(() => window.testGraph.nodes().map(node => node.id()))).toEqual(['B$0', 'C$0'])
+    await expectFitted(page)
 })

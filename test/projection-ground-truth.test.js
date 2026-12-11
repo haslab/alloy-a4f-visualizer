@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { describe, it } from 'node:test'
+import { toRenderInstance } from '../src/renderModel.js'
 import { projectInstance } from '../src/instanceProjection.js'
 
 const apiUrl = process.env.ALLOY_WEB_API_URL
@@ -26,6 +27,9 @@ describe('Alloy API projection ground-truth comparison', { skip: !apiUrl }, func
         for (let solutionIndex = 0; solutionIndex < Math.min(20, solutions.length); solutionIndex++) {
             const source = solutions[solutionIndex].instance?.[0]
             assert.ok(source, `API result ${solutionIndex} did not contain the source instance`)
+            assert.ok(source.rels.every(relation => typeof relation.owner === 'string'
+                && relation.types.every(Array.isArray)),
+                'The projection oracle producer must first be migrated to the revised shared format (owner and nested typing alternatives)')
             const eligibleTypes = new Map(source.types
                 .filter(type => !builtInSignatures.has(type.name)
                     && type.parent === 'univ'
@@ -117,15 +121,18 @@ function ensureTrailingSlash(value) {
 }
 
 function canonicalize(instance) {
+    if (instance.types?.some(type => Object.hasOwn(type, 'parent') && !Object.hasOwn(type, 'parents'))) {
+        instance = toRenderInstance(instance)
+    }
     return {
         types: (instance.types || []).map(node => ({
             name: node.name,
-            parent: node.parent ?? (node.parents || [])[0] ?? null,
+            parents: [...node.parents].sort(),
             atoms: [...(node.atoms || [])].sort()
         })).sort(byName),
         sets: (instance.sets || []).map(node => ({
             name: node.name,
-            parent: node.parent ?? (node.parents || [])[0] ?? null,
+            parents: [...node.parents].sort(),
             atoms: [...(node.atoms || [])].sort()
         })).sort(byName),
         rels: (instance.rels || []).map(relation => ({

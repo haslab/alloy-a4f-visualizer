@@ -1,7 +1,8 @@
-import { normalizeInstance } from './schema.js'
+import { toRenderInstance } from './renderModel.js'
+import { atomDisplayName } from './displayName.js'
 
 export function instanceToGraph(inst) {
-    inst = normalizeInstance(inst)
+    inst = toRenderInstance(inst)
     const nodes = []
     const edges = []
     const signatures = []
@@ -11,11 +12,13 @@ export function instanceToGraph(inst) {
         const parents = sig.parents
         signatures.push({ name: sig.name, parent: parents[0] || null, parents })
         ;(sig.atoms || []).forEach((atom) => {
+            if (atomTypes.has(atom)) return
             atomTypes.set(atom, sig.name)
             nodes.push({
                 group: 'nodes',
                 classes: 'multiline-manual',
-                data: { id: atom, type: sig.name, subsetSigs: [] }
+                data: { id: atom, type: sig.name, subsetSigs: [],
+                    displayLabel: atomDisplayName(atom, sig.name, sig.atoms.length === 1 && !sig.isVar) }
             })
         })
     })
@@ -35,13 +38,20 @@ export function instanceToGraph(inst) {
         })
     })
 
+    const rendered = new Set()
     ;(inst.rels || []).forEach((field) => {
         ;(field.atoms || []).forEach((relation) => {
+            const key = JSON.stringify([field.skolem ? 'skolem' : 'field',
+                field.skolem ? field.skolemIndex : field.owner, field.name, relation])
+            if (rendered.has(key)) return
+            rendered.add(key)
             edges.push({
                 group: 'edges',
                 selectable: true,
                 data: {
                     relation: field.name,
+                    owner: field.owner,
+                    ...(field.skolem ? { skolemIndex: field.skolemIndex } : {}),
                     source: relation[0],
                     target: relation[relation.length - 1],
                     atoms: relation,

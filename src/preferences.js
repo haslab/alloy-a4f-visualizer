@@ -1,8 +1,9 @@
-/** Serialize persisted preferences using the existing model-theme shape. */
-export function serializePreferences(theme, positions) {
+/** Serialize model-owned visualization preferences, including projection. */
+export function serializePreferences(theme, positions, projection) {
     return {
         ...theme,
-        nodePositions: positions || {}
+        nodePositions: positions || {},
+        projection: projection || { assignments: {} }
     }
 }
 

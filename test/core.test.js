@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createInitialStateResolver, resolveInitialStateIndex, serializePreferences } from '../src/preferences.js'
 import { isProjectableType } from '../src/projectionEligibility.js'
+import { fixtureState } from './fixture-format.js'
 import {
     instanceToGraph,
     relationLabel,
@@ -25,26 +26,26 @@ import {
 
 describe('Alloy visualizer core', function() {
     it('converts Alloy instances into graph data', function() {
-        const graph = instanceToGraph({
-            types: [{ name: 'Person', parent: 'univ', atoms: ['Person$0', 'Person$1'] }],
-            sets: [{ name: 'Student', atoms: ['Person$0'] }],
-            rels: [{ name: 'knows', atoms: [['Person$0', 'Person$1']] }]
-        })
+        const graph = instanceToGraph(fixtureState({
+            types: [{ name: 'Person', parents: ['univ'], atoms: ['Person$0', 'Person$1'] }],
+            sets: [{ name: 'Student', parents: ['Person'], atoms: ['Person$0'] }],
+            rels: [{ name: 'knows', types: ['Person', 'Person'], atoms: [['Person$0', 'Person$1']] }]
+        }))
         assert.equal(graph.nodes.length, 2)
         assert.deepEqual(graph.nodes[0].data.subsetSigs, ['Student:Person'])
         assert.equal(graph.edges[0].data.parent_sig, 'Person')
     })
 
     it('preserves legacy subset theme keys and concrete-type inheritance', function() {
-        for (const metadata of [{ parent: 'Person' }, { parents: ['Person'] }]) {
-            const graph = instanceToGraph({
+        for (const metadata of [{ parents: ['Person'] }, { parents: ['Student'] }]) {
+            const graph = instanceToGraph(fixtureState({
                 types: [
-                    { name: 'Person', parent: 'univ', atoms: [] },
-                    { name: 'Student', parent: 'Person', atoms: ['Student0'] }
+                    { name: 'Person', parents: ['univ'], atoms: [] },
+                    { name: 'Student', parents: ['Person'], atoms: ['Student0'] }
                 ],
                 sets: [{ name: 'Chosen', ...metadata, atoms: ['Student0'] }],
                 rels: []
-            })
+            }))
             const subset = graph.nodes[0].data.subsetSigs[0]
             assert.equal(subset, 'Chosen:Student')
             assert.deepEqual(graph.signatures.find(sig => sig.subset), {
@@ -67,18 +68,30 @@ describe('Alloy visualizer core', function() {
     })
 
     it('uses each member atom concrete type for sets with multiple declared parents', function() {
-        const graph = instanceToGraph({
+        const graph = instanceToGraph(fixtureState({
             types: [
                 { name: 'A', parents: ['univ'], atoms: ['A0'] },
                 { name: 'B', parents: ['univ'], atoms: ['B0'] }
             ],
             sets: [{ name: 'Chosen', parents: ['A', 'B'], atoms: ['A0', 'B0'] }],
             rels: []
-        })
+        }))
         assert.deepEqual(graph.nodes.map(node => node.data.subsetSigs), [['Chosen:A'], ['Chosen:B']])
         assert.deepEqual(graph.signatures.filter(sig => sig.subset).map(sig => [sig.name, sig.parent]),
             [['Chosen:A', 'A'], ['Chosen:B', 'B']])
         assert.equal(nodeLabel(graph.nodes[0].data), 'A0\n(Chosen)\n')
+    })
+
+    it('displays native atom names like Alloy without changing their identities', function() {
+        const graph = instanceToGraph(fixtureState({
+            types: [
+                { name: 'this/Person', parents: ['univ'], atoms: ['Person$0', 'Person$1'] },
+                { name: 'this/Room', parents: ['univ'], atoms: ['Room$0'] }
+            ],
+            sets: [], rels: []
+        }))
+        assert.deepEqual(graph.nodes.map(node => node.data.id), ['Person$0', 'Person$1', 'Room$0'])
+        assert.deepEqual(graph.nodes.map(node => nodeLabel(node.data)), ['Person0\n', 'Person1\n', 'Room\n'])
     })
 
     it('derives labels without application state', function() {
@@ -234,15 +247,15 @@ describe('Alloy visualizer core', function() {
         assert.deepEqual(projected[2].sets, [{ name: 'visits', parents: ['Room'], atoms: ['Room$1'] }])
     })
 
-    it('normalizes parents and preserves relation metadata', function() {
-        const instance = normalizeInstance({
+    it('preserves canonical parent and relation metadata', function() {
+        const instance = normalizeInstance(fixtureState({
             types: [{ name: 'A', parents: [], atoms: [] }],
             sets: [{ name: 'S', parents: ['A', 'B'], atoms: ['A$0'] }],
             rels: [{ name: 'r', arity: 2, types: ['A', 'B'], atoms: [] }]
-        })
-        assert.deepEqual(instance.types[0].parents, [])
+        }))
+        assert.equal(instance.types[0].parent, null)
         assert.deepEqual(instance.sets[0].parents, ['A', 'B'])
-        assert.deepEqual(instance.rels[0].types, ['A', 'B'])
+        assert.deepEqual(instance.rels[0].types, [['A', 'B']])
         assert.equal(instance.rels[0].arity, 2)
     })
 
@@ -288,16 +301,36 @@ describe('Alloy visualizer core', function() {
         assert.equal(theme.getAttributeLabel({ id: 'Person$0' }, [{ source: 'Person$0', parent_sig: 'Person', relation: 'visits', atoms: ['Person$0', 'Room$0'] }]), 'visits: Room$0\n')
     })
 
-    it('serializes preferences in the existing model-theme format without projection state', function() {
+    it('applies historical unqualified theme keys to qualified local signatures', function() {
+        const theme = createThemeState()
+        theme.init({ sigSettings: {
+            nodeColors: [{ type: 'univ', color: '#2ECC40' }, { type: 'a', color: '#7FDBFF' },
+                { type: 'this/b:a', color: '#39CCCC' }],
+            nodeVisibility: [{ type: 'univ', visibility: false }, { type: 'a', visibility: true }]
+        } })
+        theme.setHierarchy({
+            metaPrimSigs: [{ type: 'univ', parent: null }, { type: 'this/a', parent: 'univ' }],
+            metaSubsetSigs: [{ type: 'this/b:this/a', parent: 'this/a' }]
+        })
+        assert.equal(theme.getInheritedAtomColor('this/a'), '#7FDBFF')
+        assert.equal(theme.getInheritedAtomColor('this/b:this/a'), '#39CCCC')
+        assert.deepEqual(theme.getAllHiddenAtoms(), ['this/a'])
+        theme.updateAtomColor('this/a', '#0074D9')
+        assert.equal(theme.snapshot().sigSettings.nodeColors.find(setting => setting.type === 'a').color, '#0074D9')
+    })
+
+    it('serializes projection with model-owned visualization preferences', function() {
         const settings = {
             sigSettings: { nodeColors: [{ type: 'Person', color: '#ff0000' }] },
             relationSettings: { edgeColors: [] },
             generalSettings: { currentLayout: 'circle' }
         }
         const positions = { Person0: { x: 12, y: 34 } }
-        assert.deepEqual(serializePreferences(settings, positions), {
+        const projection = { assignments: { Person: 'Person$1' } }
+        assert.deepEqual(serializePreferences(settings, positions, projection), {
             ...settings,
-            nodePositions: positions
+            nodePositions: positions,
+            projection
         })
     })
 
@@ -397,7 +430,7 @@ describe('Alloy visualizer core', function() {
     })
 
     it('projects a state without mutating the source', function() {
-        const source = {
+        const source = fixtureState({
             types: [
                 { name: 'Person', parents: ['univ'], atoms: ['Person$0', 'Person$1'] },
                 { name: 'Room', parents: ['univ'], atoms: ['Room$0'] }
@@ -407,9 +440,9 @@ describe('Alloy visualizer core', function() {
                 { name: 'visits', arity: 2, types: ['Person', 'Room'], atoms: [['Person$0', 'Room$0']]},
                 { name: 'knows', arity: 2, types: ['Person', 'Person'], atoms: [['Person$0', 'Person$1'], ['Person$1', 'Person$0']]}
             ]
-        }
+        })
         const projected = projectInstance(source, { Person: 'Person$0' })
-        assert.deepEqual(projected.types.map(type => type.name), ['Room'])
+        assert.deepEqual(projected.types.filter(type => type.name !== 'univ').map(type => type.name), ['Room'])
         assert.deepEqual(projected.rels, [])
         assert.deepEqual(projected.sets, [
             { name: 'visits', parents: ['Room'], atoms: ['Room$0'] },
@@ -436,12 +469,12 @@ describe('Alloy visualizer core', function() {
         })
         assert.deepEqual(graph.nodes.map(node => node.data.id), ['Room$0'])
         assert.deepEqual(graph.nodes[0].data.subsetSigs, ['visits:Room'])
-        assert.equal(nodeLabel(graph.nodes[0].data), 'Room$0\n(visits)\n')
+        assert.equal(nodeLabel(graph.nodes[0].data), 'Room\n(visits)\n')
         assert.deepEqual(graph.edges, [])
     })
 
     it('projects every occurrence of a projected column and drops nullary relations', function() {
-        const source = {
+        const source = fixtureState({
             types: [
                 { name: 'A', parents: ['univ'], atoms: ['A0', 'A1'] },
                 { name: 'B', parents: ['univ'], atoms: ['B0', 'B1'] },
@@ -453,11 +486,11 @@ describe('Alloy visualizer core', function() {
                 { name: 't', types: ['A', 'B'], arity: 2, atoms: [['A0', 'B0'], ['A1', 'B1']] },
                 { name: 's', types: ['A', 'A'], arity: 2, atoms: [['A0', 'A0'], ['A0', 'A1']] }
             ]
-        }
+        })
         const projected = projectInstance(source, { A: 'A0' })
-        assert.deepEqual(projected.types.map(type => type.name), ['B', 'C'])
+        assert.deepEqual(projected.types.filter(type => type.name !== 'univ').map(type => type.name), ['B', 'C'])
         assert.deepEqual(projected.rels.map(relation => relation.name), ['r'])
-        assert.deepEqual(projected.rels[0], { name: 'r', types: ['B', 'C'], arity: 2, atoms: [['B0', 'C0']] })
+        assert.deepEqual(projected.rels[0], { name: 'r', owner: 'A', types: ['B', 'C'], arity: 2, atoms: [['B0', 'C0']] })
         assert.deepEqual(projected.sets.map(set => set.name), ['t'])
         assert.deepEqual(projected.sets[0], { name: 't', parents: ['B'], atoms: ['B0'] })
     })

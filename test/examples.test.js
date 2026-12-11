@@ -17,6 +17,14 @@ test('every published JSON example normalizes without mutating its input', () =>
     }
 })
 
+test('Analyzer metamodel renders through the ordinary instance path', () => {
+    const state = normalizeDocument(example('metamodel.json')).states[0]
+    const graph = instanceToGraph(state)
+    assert.deepEqual(graph.nodes.map(node => node.data.id), ['P', 'Person', 'R', 'Student'])
+    assert.deepEqual(graph.edges.map(edge => relationLabel(edge.data)),
+        ['in', 'in', 'knows', 'ternary [Person]', 'visits'])
+})
+
 test('higher-arity labels retain all intermediate columns and parallel tuples', () => {
     const state = normalizeDocument(example('higher-arity.json')).states[0]
     const graph = instanceToGraph(state)

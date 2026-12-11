@@ -6,12 +6,10 @@ function clonePosition(position) {
 // here so hosts select the same Cytoscape layout, rather than getting a
 // simplified replacement from the standalone wrapper.
 export const layouts = {
-    // Cytoscape 3 scales final positions by spacingFactor, after overlap
-    // avoidance. The old 0.1 value compressed even correctly spaced nodes.
     // Do not enable the deprecated maximal/DAG adjustment: Alloy relations can
     // contain cycles and self-loops. Cytoscape 3 leaves null depth entries during
     // that adjustment and can throw while sorting them before cleanup.
-    breadthfirst: { name: 'breadthfirst', avoidOverlap: true, padding: 10, directed: true, spacingFactor: 1 },
+    breadthfirst: { name: 'breadthfirst', avoidOverlap: true, padding: 10, directed: true, spacingFactor: 0.7 },
     cocentric: {
         name: 'concentric', fit: true, padding: 10, startAngle: 3 / 2 * Math.PI,
         clockwise: true, equidistant: false, minNodeSpacing: 10, avoidOverlap: true,
@@ -104,9 +102,10 @@ export function createPositionStore({ onChange } = {}) {
  * Cytoscape 2.x executes layout() immediately; newer adapters may return a
  * layout object requiring run(), so both renderer conventions are supported.
  */
-export function applyLayout(renderer, options = {}, positionStore) {
+export function applyLayout(renderer, options = {}, positionStore, onStop) {
     if (!renderer || typeof renderer.layout !== 'function') throw new TypeError('A layout-capable renderer is required')
     const layout = renderer.layout(options)
+    if (onStop) layout.one('layoutstop', onStop)
     // Cytoscape 2 runs layouts from layout(); newer Cytoscape versions return
     // a layout object. Supporting both is part of the portability boundary.
     if (layout && typeof layout.run === 'function') layout.run()

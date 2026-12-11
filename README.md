@@ -1,8 +1,10 @@
 # Alloy A4F Visualizer
 
-An interactive visualizer for Alloy instances and traces, originally developed
-for Alloy4Fun. It handles layouts, themes, atom positions, trace navigation and
-local projection, independently of any framework, database or Alloy server.
+An interactive visualizer for [Alloy](https://github.com/AlloyTools/org.alloytools.alloy)
+instances and traces, originally developed for
+[Alloy4Fun](https://github.com/haslab/Alloy4Fun). It handles layouts, themes,
+atom positions, trace navigation and local projection, independently of any
+framework, database or Alloy server.
 
 ## Try the demo
 
@@ -24,7 +26,7 @@ stylesheet:
 
 ```js
 import { createVisualizer } from 'alloy-a4f-visualizer'
-import 'alloy-a4f-visualizer/visualizer.css'
+import 'alloy-a4f-visualizer/src/visualizer.css'
 
 const visualizer = createVisualizer(document.getElementById('graph'))
 visualizer.setDocument(instanceOrTrace)
@@ -54,12 +56,19 @@ Both instances and traces have the same shape:
 - **Instance:** one state and `loop: -1`.
 - **Trace:** one or more states; `loop` is the index to return to after the last.
 - Each state contains types, subsets (`sets`) and relation tuples (`rels`).
+- Signatures list full membership; fields have `owner` and nested typing
+  alternatives. Optional `skolems` are also supported.
 
-See the [examples](demo/examples/), [JSON schema](schema/instance-trace.schema.json)
-and [format details](docs/API.md#instance-format).
-
-The demo includes higher-arity instance/trace examples for ternary and quaternary
-labels, parallel edges, self-loops and subsets with multiple parents.
+The specification and JSON Schema are owned by the independent
+[Alloy Instance Format project](https://github.com/haslab/alloy-instance-format)
+(version 0.1.0). See its format semantics
+and conformance fixtures. The [local examples](demo/examples/) exercise rendering;
+the [metamodel example](demo/examples/metamodel.json) was produced by Alloy
+Studio's Analysis Server from its `visualization-static.als` test model, using
+the Analyzer's metamodel reader. It is rendered as an ordinary instance.
+the [API reference](docs/API.md#instance-format) describes consumer integration.
+This working candidate targets that format. Existing API/host integrations
+must be adapted before updating their pinned visualizer dependency.
 
 ## Development
 
@@ -88,6 +97,9 @@ ALLOY_WEB_API_URL=http://localhost:4001 npm run test:projection
 
 The API is only needed for this integration test, not for the demo or rendering.
 Without `ALLOY_WEB_API_URL`, the ordinary test suite skips this comparison.
+The live oracle also needs the producer to emit the shared format;
+producer migration is pending and old flat relation typing is not accepted as
+public visualizer input.
 
 ## Credits and licensing
 

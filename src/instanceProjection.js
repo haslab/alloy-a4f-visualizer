@@ -1,4 +1,4 @@
-import { normalizeInstance } from './schema.js'
+import { toRenderInstance, markRenderInstance } from './renderModel.js'
 
 /**
  * Apply Alloy-style static projection to one instance state.
@@ -8,7 +8,7 @@ import { normalizeInstance } from './schema.js'
  * projects the model before projecting its tuples.
  */
 export function projectInstance(instance, assignments = {}) {
-    const source = normalizeInstance(instance)
+    const source = toRenderInstance(instance)
     const projected = new Map(Object.entries(assignments))
     const removedTypes = new Set(projected.keys())
 
@@ -49,13 +49,6 @@ export function projectInstance(instance, assignments = {}) {
     const rels = []
 
     source.rels.forEach(relation => {
-        // Without relation type metadata, the columns cannot be projected
-        // soundly. Preserve the relation unchanged rather than guessing.
-        if (!Array.isArray(relation.types)) {
-            rels.push({ ...relation, atoms: relation.atoms.map(tuple => tuple.slice()) })
-            return
-        }
-
         const removedColumns = []
         const remainingTypes = []
         relation.types.forEach((typeName, index) => {
@@ -79,7 +72,7 @@ export function projectInstance(instance, assignments = {}) {
             .map(tuple => tuple.filter((_, index) => !removedColumns.includes(index)))
 
         if (remainingTypes.length === 1) {
-            const { types: _types, arity: _arity, ...setMetadata } = relation
+            const { types: _types, arity: _arity, owner: _owner, ...setMetadata } = relation
             addProjectedSet(sets, {
                 ...setMetadata,
                 parents: [remainingTypes[0]],
@@ -95,7 +88,7 @@ export function projectInstance(instance, assignments = {}) {
         }
     })
 
-    return { types, sets, rels }
+    return markRenderInstance({ types, sets, rels })
 }
 
 function addProjectedSet(sets, candidate) {

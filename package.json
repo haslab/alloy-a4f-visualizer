@@ -5,7 +5,6 @@
   "private": true,
   "files": [
     "src/",
-    "schema/",
     "docs/",
     "LICENSES/",
     "demo/examples/"
@@ -27,9 +26,7 @@
     "./style": "./src/cytoscapeStyle.js",
     "./interactions": "./src/graphInteractions.js",
     "./theme": "./src/themeModel.js",
-    "./visualizer.css": "./src/visualizer.css",
-    "./src/visualizer.css": "./src/visualizer.css",
-    "./schema": "./schema/instance-trace.schema.json"
+    "./src/visualizer.css": "./src/visualizer.css"
   },
   "scripts": {
     "test": "node --test test/*.test.js",

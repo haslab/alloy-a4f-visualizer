@@ -34,14 +34,30 @@ function findSetting(settings, key, value) {
     return settings.find(setting => setting[key] === value)
 }
 
+function legacySignatureKey(type) {
+    // Historical A4F themes used unqualified names for local signatures and
+    // for the primitive parent in a subset key. The JSON format retains the
+    // Analyzer's qualified names; keep the stored theme keys as fallbacks.
+    return type.includes(':') ? type.replace(/:this\//, ':') : type.replace(/^this\//, '')
+}
+
+function findSignatureSetting(settings, type) {
+    return findSetting(settings, 'type', type)
+        || findSetting(settings, 'type', legacySignatureKey(type))
+}
+
 function relationId(relation) {
     if (typeof relation === 'string') return relation
+    // The format permits overloaded (even identical) independent skolem
+    // records. Their array position is the only identity provided by JSON.
+    if (Number.isInteger(relation.skolemIndex)) return `skolem:${relation.skolemIndex}:${relation.relation}`
     return `${relation.parent_sig}<:${relation.relation}`
 }
 
 function relationName(relation) {
     if (relation && typeof relation === 'object') return relation.relation
     if (typeof relation !== 'string') return undefined
+    if (relation.startsWith('skolem:')) return relation.slice(relation.indexOf(':', 7) + 1)
     const separator = relation.lastIndexOf('<:')
     return separator < 0 ? relation : relation.slice(separator + 2)
 }
@@ -123,7 +139,7 @@ export function createThemeState({ onChange } = {}) {
         const visited = new Set()
         while (current && !visited.has(current)) {
             visited.add(current)
-            const setting = findSetting(theme.sigSettings[collection] || [], 'type', current)
+            const setting = findSignatureSetting(theme.sigSettings[collection] || [], current)
             if (setting && setting[property] !== 'inherit') return setting[property]
             current = parentOf(current)
         }
@@ -132,7 +148,7 @@ export function createThemeState({ onChange } = {}) {
 
     function getSignature(collection, property, type, fallback) {
         const settings = theme.sigSettings[collection]
-        let setting = findSetting(settings, 'type', type)
+        let setting = findSignatureSetting(settings, type)
         if (!setting) {
             setting = { type, [property]: fallback }
             settings.push(setting)
@@ -142,7 +158,7 @@ export function createThemeState({ onChange } = {}) {
 
     function setSignature(collection, property, type, value) {
         const settings = theme.sigSettings[collection]
-        let setting = findSetting(settings, 'type', type)
+        let setting = findSignatureSetting(settings, type)
         if (!setting) {
             setting = { type, [property]: value }
             settings.push(setting)
@@ -161,7 +177,15 @@ export function createThemeState({ onChange } = {}) {
     }
 
     function setRelation(collection, key, property, relation, value) {
-        const setting = findRelationSetting(theme.relationSettings[collection], key, relation)
+        const settings = theme.relationSettings[collection]
+        const id = relationId(relation)
+        // A shared bare-name setting is a fallback, not the identity of an
+        // individual skolem record. Editing one creates its own override.
+        if (id.startsWith('skolem:') && !findSetting(settings, key, id)) {
+            settings.push({ [key]: id, [property]: value })
+            return notify()
+        }
+        const setting = findRelationSetting(settings, key, relation)
         if (setting) {
             setting[property] = value
             return notify()
@@ -250,9 +274,8 @@ export function createThemeState({ onChange } = {}) {
                 ...(theme.generalSettings.metaPrimSigs || []).map(setting => setting.type),
                 ...(theme.generalSettings.metaSubsetSigs || []).map(setting => setting.type)
             ])
-            return (theme.sigSettings.nodeVisibility || [])
-                .filter(setting => setting.visibility && knownTypes.has(setting.type))
-                .map(setting => setting.type)
+            return [...knownTypes].filter(type =>
+                findSignatureSetting(theme.sigSettings.nodeVisibility || [], type)?.visibility)
         },
         getAllHiddenRels() {
             return (theme.relationSettings.showAsArcs || [])

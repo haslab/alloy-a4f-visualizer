@@ -1,3 +1,5 @@
+import { displayName } from './displayName.js'
+
 const colors = [['inherit', 'Inherit'], ['#001f3f', 'Navy'], ['#0074D9', 'Blue'], ['#7FDBFF', 'Aqua'], ['#39CCCC', 'Teal'], ['#3D9970', 'Olive'], ['#2ECC40', 'Green'], ['#01FF70', 'Lime'], ['#FFDC00', 'Yellow'], ['#FF851B', 'Orange'], ['#FF4136', 'Red'], ['#85144b', 'Maroon'], ['#F012BE', 'Fuchsia'], ['#B10DC9', 'Purple'], ['#111111', 'Black'], ['#AAAAAA', 'Gray'], ['#DDDDDD', 'Silver'], ['#FFFFFF', 'White']]
 const shapes = [['inherit', 'Inherit'], ['rectangle', 'Rectangle'], ['roundrectangle', 'Round Rectangle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'], ['pentagon', 'Pentagon'], ['hexagon', 'Hexagon'], ['heptagon', 'Heptagon'], ['octagon', 'Octagon'], ['star', 'Star, diamond'], ['vee', 'Vee'], ['rhomboid', 'Rhomboid']]
 const borders = [['inherit', 'Inherit'], ['solid', 'Solid'], ['dotted', 'Dotted'], ['dashed', 'Dashed'], ['double', 'Double']]
@@ -51,32 +53,33 @@ export function createContextMenu({ container = document.body, theme, onProject,
 
     function elementMenu(label, kind) {
         const ul = document.createElement('ul')
+        const shown = displayName(label)
         const color = kind === 'edge' ? theme.getEdgeColor(label) : theme.getAtomColor(label)
         const colorPicker = select('changeAtomColorPicker', colors, color, { elm: label })
         colorPicker.addEventListener('change', e => { kind === 'edge' ? theme.updateEdgeColor(label, e.target.value) : theme.updateAtomColor(label, e.target.value); update() })
-        ul.append(item(`Change color of ${label}`, colorPicker))
+        ul.append(item(`Change color of ${shown}`, colorPicker))
         if (kind === 'node') {
             const shapePicker = select('changeAtomShapePicker', shapes, theme.getAtomShape(label), { elm: label })
             shapePicker.addEventListener('change', e => { theme.updateAtomShape(label, e.target.value); update() })
-            ul.append(item(`Change shape of ${label}`, shapePicker))
+            ul.append(item(`Change shape of ${shown}`, shapePicker))
         }
         const borderPicker = select('changeAtomBorderPicker', borders, kind === 'edge' ? theme.getEdgeStyle(label) : theme.getAtomBorder(label), { elm: label })
         borderPicker.addEventListener('change', e => { kind === 'edge' ? theme.updateEdgeStyle(label, e.target.value) : theme.updateAtomBorder(label, e.target.value); update() })
-        ul.append(item(`Change stroke of ${label}`, borderPicker))
+        ul.append(item(`Change stroke of ${shown}`, borderPicker))
         if (kind === 'edge') {
-            const attribute = item(`${theme.isShowAsAttributesOn(label) ? 'Hide' : 'Show'} ${label} as attribute`, null, 'attribute')
+            const attribute = item(`${theme.isShowAsAttributesOn(label) ? 'Hide' : 'Show'} ${shown} as attribute`, null, 'attribute')
             attribute.firstChild.setAttribute('elm', label)
             attribute.firstChild.addEventListener('click', e => { e.preventDefault(); theme.updateShowAsAttributes(label, !theme.isShowAsAttributesOn(label)); update() })
             ul.append(attribute)
-            const arcs = item(`${theme.isShowAsArcsOn(label) ? 'Hide' : 'Show'} ${label}`, null, 'hide')
+            const arcs = item(`${theme.isShowAsArcsOn(label) ? 'Hide' : 'Show'} ${shown}`, null, 'hide')
             arcs.firstChild.addEventListener('click', e => { e.preventDefault(); theme.updateShowAsArcs(label, !theme.isShowAsArcsOn(label)); update() })
             ul.append(arcs)
         } else {
-            const visibility = item(`${theme.getInheritedAtomVisibility(label) ? 'Show' : 'Hide'} ${label}`, null, 'hide')
+            const visibility = item(`${theme.getInheritedAtomVisibility(label) ? 'Show' : 'Hide'} ${shown}`, null, 'hide')
             visibility.firstChild.addEventListener('click', e => { e.preventDefault(); theme.updateAtomVisibility(label, !theme.getInheritedAtomVisibility(label)); update() })
             ul.append(visibility)
             if (canProject(label) && onProject) {
-                const project = item(`Project over ${label}`, null, 'project')
+                const project = item(`Project over ${shown}`, null, 'project')
                 project.firstChild.addEventListener('click', e => { e.preventDefault(); onProject(label); hide() }); ul.append(project)
             }
         }
@@ -90,8 +93,8 @@ export function createContextMenu({ container = document.body, theme, onProject,
         const layoutPicker = select('changeLayoutPicker', layouts, theme.getLayout())
         layoutPicker.addEventListener('change', e => { theme.updateLayout(e.target.value); update(); onLayout && onLayout(e.target.value) })
         ul.append(item('Change layout', layoutPicker))
-        theme.getAllHiddenAtoms().forEach(label => { const i = item(`Show ${label}`, null, 'show'); i.firstChild.addEventListener('click', e => { e.preventDefault(); theme.updateAtomVisibility(label, false); update() }); ul.append(i) })
-        theme.getAllHiddenRels().forEach(label => { const i = item(`Show ${label}`, null, 'show'); i.firstChild.addEventListener('click', e => { e.preventDefault(); theme.updateShowAsArcs(label, true); update() }); ul.append(i) })
+        theme.getAllHiddenAtoms().forEach(label => { const i = item(`Show ${displayName(label)}`, null, 'show'); i.firstChild.addEventListener('click', e => { e.preventDefault(); theme.updateAtomVisibility(label, false); update() }); ul.append(i) })
+        theme.getAllHiddenRels().forEach(label => { const i = item(`Show ${displayName(label)}`, null, 'show'); i.firstChild.addEventListener('click', e => { e.preventDefault(); theme.updateShowAsArcs(label, true); update() }); ul.append(i) })
         if (onResetProjection) { const i = item('Reset projection', null, 'reset-projection'); i.firstChild.addEventListener('click', e => { e.preventDefault(); onResetProjection(); hide() }); ul.append(i) }
         if (onResetTheme) { const i = item('Reset theme', null, 'reset-theme'); i.firstChild.addEventListener('click', e => { e.preventDefault(); onResetTheme(); hide() }); ul.append(i) }
         cssmenu.append(ul)
@@ -117,3 +120,4 @@ export function createContextMenu({ container = document.body, theme, onProject,
         destroy() { menu.remove() }
     }
 }
+

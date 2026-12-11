@@ -68,22 +68,24 @@ export function createVisualizer(container, {
     const visualizerState = createVisualizerState({ onChange })
     let settingDocument = false
     let hasDocument = false
+    let traceLayoutPending = false
     const resolveInitialState = createInitialStateResolver(preferences)
     let projectionControls
     const traceController = createTraceController({ onChange: (state, index) => {
         visualizerState.setCurrentState(index)
         // The full trace is laid out when its document is installed. State
         // navigation reuses those positions and the current viewport.
-        if (!settingDocument) render(visualizerState.projectedInstance(), { layout: false })
+        // Until the union layout is captured/fitted, replacing its elements
+        // invalidates Cytoscape's pending layout/style work. Keep the selected
+        // index current; layout completion renders that latest selection.
+        if (!settingDocument && !traceLayoutPending) render(visualizerState.projectedInstance(), { layout: false })
         if (onStateChange) onStateChange(state, index)
     } })
     const projectionController = createProjectionController({ onChange: value => {
         visualizerState.setProjection(value)
+        if (onPreferencesChange && !settingDocument) onPreferencesChange(getPreferences())
         if (!settingDocument) {
-            // Position restoration can move projected atoms after Cytoscape's
-            // layout fit. Fit again after the layout completes so the reduced
-            // graph and its restored coordinates are visible in the canvas.
-            fitAfterLayout = true
+            // Fit the projected graph after layout and position restoration.
             render(visualizerState.projectedInstance(), { layout: true })
         }
         if (projectionControls) projectionControls.update()
@@ -92,7 +94,6 @@ export function createVisualizer(container, {
     const graph = cytoscape({ container, elements: [] })
     let currentLayout = 'breadthfirst'
     let currentAppearance = appearance === 'dark' ? 'dark' : 'light'
-    let fitAfterLayout = false
     let documentGeneration = 0
     let layoutGeneration = 0
     let destroyed = false
@@ -196,6 +197,7 @@ export function createVisualizer(container, {
     function applyCurrentLayout({ restorePositions = true } = {}) {
         const document = visualizerState.currentDocument()
         const isTrace = document && document.loop >= 0
+        traceLayoutPending = Boolean(isTrace)
         const assignments = projectionController.snapshot().assignments
         const states = isTrace
             ? document.states.map(state => projectInstance(state, assignments))
@@ -219,14 +221,18 @@ export function createVisualizer(container, {
             stateGraphs.forEach(stateGraph => addGraph(graph, stateGraph))
         }
 
-        const layoutElements = graph.elements().filter(element => element.visible())
-        const shouldFit = fitAfterLayout
-        fitAfterLayout = false
+        // A newly added trace atom may not have a measured label size yet.
+        // Cytoscape's visible() then caches it as taking no space even though
+        // its style is visible, excluding future-state atoms from the layout.
+        const layoutElements = graph.elements().filter(element =>
+            element.style('visibility') === 'visible' && element.style('display') !== 'none')
         const generation = documentGeneration
         const layoutRun = ++layoutGeneration
 
+        let onLayoutStop
         if (isTrace) {
             if (layoutElements.length === 0) {
+                traceLayoutPending = false
                 const currentGraph = instanceToGraph(visualizerState.projectedInstance())
                 themeState.setHierarchy(hierarchyFor(currentGraph))
                 graph.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
@@ -236,31 +242,34 @@ export function createVisualizer(container, {
             // Keep the union of trace atoms in the renderer until layoutstop.
             // Fitting after removing future-state atoms would fit only the
             // current state's graph and can leave later atoms off-canvas.
-            graph.one('layoutstop', () => {
+            onLayoutStop = () => {
                 requestAnimationFrame(() => {
                     if (destroyed || generation !== documentGeneration || layoutRun !== layoutGeneration) return
                     graph.resize()
                     positionStore.capture(layoutElements)
-                    if (shouldFit && layoutElements.length > 0) graph.fit(layoutElements, 20)
+                    if (layoutElements.length > 0) graph.fit(layoutElements, 20)
 
-                    const currentGraph = instanceToGraph(visualizerState.projectedInstance())
-                    themeState.setHierarchy(hierarchyFor(currentGraph))
-                    graph.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
-                    replaceGraph(graph, currentGraph)
-                    positionStore.apply(graph)
+                    traceLayoutPending = false
+                    render(visualizerState.projectedInstance(), { layout: false, capturePositions: false })
                 })
-            })
+            }
         } else {
-            graph.one('layoutstop', () => {
+            onLayoutStop = () => {
                 requestAnimationFrame(() => {
                     if (destroyed || generation !== documentGeneration || layoutRun !== layoutGeneration) return
                     positionStore.capture(layoutElements)
                 })
-                if (shouldFit) fitVisibleGraph(generation, layoutRun)
-            })
+                fitVisibleGraph(generation, layoutRun)
+            }
         }
-        applyLayout(layoutElements, layouts[currentLayout] || layouts.breadthfirst,
-            restorePositions ? positionStore : undefined)
+        // Breadthfirst otherwise uses cy.extent(), which shrinks in model
+        // coordinates after each fit and progressively compresses new layouts.
+        const layoutOptions = layouts[currentLayout] || layouts.breadthfirst
+        const stableOptions = layoutOptions.name === 'breadthfirst'
+            ? { ...layoutOptions, fit: false, boundingBox: { x1: 0, y1: 0, w: graph.width(), h: graph.height() } }
+            : { ...layoutOptions, fit: false }
+        applyLayout(layoutElements, stableOptions,
+            restorePositions ? positionStore : undefined, onLayoutStop)
         if (!isTrace) positionStore.capture(layoutElements)
     }
 
@@ -272,7 +281,12 @@ export function createVisualizer(container, {
         graph.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
         replaceGraph(graph, graphData)
         if (layout) applyCurrentLayout()
-        else positionStore.apply(graph)
+        else {
+            positionStore.apply(graph)
+            // A label-sized atom can be measured as zero while the new state
+            // is inserted. Its cached visibility must reflect the final style.
+            graph.elements().recalculateRenderedStyle(false).dirtyStyleCache()
+        }
     }
 
     function setDocument(nextDocument, initialIndex) {
@@ -286,23 +300,24 @@ export function createVisualizer(container, {
         // State changes inside the same trace use render() directly and keep
         // the current zoom and pan.
         documentGeneration += 1
-        fitAfterLayout = true
         settingDocument = true
         try {
             if (replacingDocument) positionStore.clear()
             visualizerState.setDocument(nextDocument)
             traceController.setTrace(nextDocument, selectedIndex)
             const assignments = {}
-            Object.keys(projectionController.snapshot().assignments).forEach(type => {
+            const previousAssignments = projectionController.snapshot().assignments
+            Object.keys(previousAssignments).forEach(type => {
                 const atoms = atomsForType(type)
                 if (isProjectableType(visualizerState.currentInstance(), type) && atoms.length > 0) {
-                    assignments[type] = atoms[0]
+                    assignments[type] = atoms.includes(previousAssignments[type]) ? previousAssignments[type] : atoms[0]
                 }
             })
             projectionController.setProjection(assignments)
         } finally {
             settingDocument = false
         }
+        if (onPreferencesChange) onPreferencesChange(getPreferences())
         render(visualizerState.projectedInstance(), { layout: true, capturePositions: false })
         return snapshot()
     }
@@ -321,8 +336,7 @@ export function createVisualizer(container, {
     }
 
     function shareInstanceDocument() {
-        const instance = visualizerState.currentInstance()
-        return instance ? { states: [instance], loop: -1 } : undefined
+        return visualizerState.currentDocument()
     }
 
     function isEmpty() {
@@ -356,7 +370,7 @@ export function createVisualizer(container, {
     }
 
     function getPreferences() {
-        return serializePreferences(themeState.snapshot(), positionStore.snapshot())
+        return serializePreferences(themeState.snapshot(), positionStore.snapshot(), projectionController.snapshot())
     }
 
     // Controls are part of the standalone visualizer UI. Create their mount
@@ -401,7 +415,7 @@ export function createVisualizer(container, {
         themeState.init(initialTheme)
         currentLayout = themeState.getLayout()
     }
-    const initialProjection = projection
+    const initialProjection = projection || preferences?.projection
     if (initialProjection) projectionController.setProjection(initialProjection.assignments || initialProjection)
     if (initialDocument) setDocument(initialDocument)
 

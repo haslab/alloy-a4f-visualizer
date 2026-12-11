@@ -17,7 +17,7 @@ try {
     const [packed] = JSON.parse(run(['pack', '--json', '--pack-destination', temporary], root))
     for (const { path: entry } of packed.files) {
         assert.doesNotMatch(entry, /\.(woff2?|ttf|otf)$/i, 'Icon fonts must not be distributed')
-        assert.match(entry, /^(src\/|schema\/|docs\/|LICENSES\/|demo\/examples\/|README\.md$|LICENSE$|package\.json$)/,
+        assert.match(entry, /^(src\/|docs\/|LICENSES\/|demo\/examples\/|README\.md$|LICENSE$|package\.json$)/,
             `Unexpected release file: ${entry}`)
     }
     await writeFile(path.join(temporary, 'package.json'), JSON.stringify({ private: true, type: 'module' }))
@@ -37,16 +37,13 @@ try {
         }
         const document = normalizeDocument({ states: [{ types: [], sets: [], rels: [] }], loop: -1 })
         assert.equal(instanceToGraph(document.states[0]).nodes.length, 0)
-        const css = new URL(import.meta.resolve('alloy-a4f-visualizer/visualizer.css'))
+        const css = new URL(import.meta.resolve('alloy-a4f-visualizer/src/visualizer.css'))
         const cssText = readFileSync(css, 'utf8')
         assert.ok(cssText.includes('.alloy-visualizer-icon'))
         assert.ok(!cssText.includes('@font-face'))
         const { iconMarkup } = await import(new URL('./icons.js', css))
         assert.match(iconMarkup('undo'), /<svg.*data-icon="undo"/)
         assert.match(iconMarkup('undo'), /<path d="/)
-        assert.equal(import.meta.resolve('alloy-a4f-visualizer/src/visualizer.css'), import.meta.resolve('alloy-a4f-visualizer/visualizer.css'))
-        const schema = JSON.parse(readFileSync(new URL(import.meta.resolve('alloy-a4f-visualizer/schema')), 'utf8'))
-        assert.equal(schema.title, 'Alloy visualizer instance or trace')
     `
     await writeFile(path.join(temporary, 'consumer.mjs'), consumer)
     execFileSync(process.execPath, ['consumer.mjs'], { cwd: temporary, stdio: 'inherit' })

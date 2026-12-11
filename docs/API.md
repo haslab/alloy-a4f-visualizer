@@ -12,7 +12,7 @@ a 400px default canvas height; override it in the host if needed.
 
 ```js
 import { createVisualizer } from 'alloy-a4f-visualizer'
-import 'alloy-a4f-visualizer/visualizer.css'
+import 'alloy-a4f-visualizer/src/visualizer.css'
 
 const visualizer = createVisualizer(document.getElementById('graph'), {
   preferences: savedPreferences,
@@ -49,43 +49,52 @@ pane resizes the renderer without resetting the viewport.
 
 ## Preferences
 
-Preferences retain the original Alloy4Fun model-theme shape:
+Preferences retain the original Alloy4Fun model-theme fields and add projection assignments:
 
 ```js
-{ sigSettings, relationSettings, generalSettings, nodePositions }
+{ sigSettings, relationSettings, generalSettings, nodePositions, projection: { assignments } }
 ```
 
-`onPreferencesChange` reports theme edits, completed node drags, layouts and
-explicit position captures. The host decides where to store them. Projection
-assignments are not included in saved preferences; derived projected states are
+`onPreferencesChange` reports theme and projection edits, completed node drags,
+layouts and explicit position captures. The host decides where to store them.
+Older preferences without projection remain valid. Derived projected states are
 never stored.
 
 ## Instance format
 
-See the [JSON schema](../schema/instance-trace.schema.json) and
-[examples](../demo/examples/). Both instances and traces use `states` and `loop`.
-For a non-trace, `loop` is -1 and there is exactly one state. Otherwise `loop`
-is the index of the state reached after the last state.
+The normative JSON Schema, format semantics and conformance fixtures are owned
+by [Alloy Instance Format](https://github.com/haslab/alloy-instance-format), not by
+this package. The supported contract is version 0.1.0.
 
-Each state has three arrays:
+Producers supply canonical `states`/`loop` documents with explicit full signature
+membership, primitive types with `parent: null | string`, subsets with a
+`parents` array, and fields with `owner` and nested typing alternatives:
 
-- `types`: `{ name, parents, atoms, isVar? }`. A type has at most one immediate
-  parent. Use an empty array for a root, or `["univ"]` for a top-level Alloy type.
-- `sets`: the same fields, but multiple parents are allowed, for example
-  `sig S in A + B {}`. This also represents unary relations produced by projection.
-- `rels`: `{ name, atoms, arity?, types? }`. `atoms` contains tuples; `types`
-  gives the signature name of each column. Arity can be inferred from nonempty
-  tuples. Provide explicit arity and types for empty relations and projection.
+```js
+{ name: 'r', owner: 'X', types: [['A', 'C'], ['B', 'C']], atoms: [['A$0', 'C$0']] }
+```
 
-Legacy `parent` strings are accepted and normalized to `parents` arrays.
-Optional `scope` metadata (`bitwidth`, `maxseq`, `mintrace`, `maxtrace`) is
-preserved but does not affect rendering. Extra solver-response fields are also
-allowed. Runtime normalization additionally checks loop bounds and tuple lengths.
+Each signature name is unique in its state. A field's alternatives stay grouped
+in the input; field names may be overloaded across owners. Optional `skolems`
+carry typing alternatives and tuples without a field owner. Repeated skolem
+names, including identical independent records, are preserved. Unary skolems render
+as atom labels; higher-arity skolems use the existing relation rendering. Optional
+metadata is preserved without adding validation constraints. See the [rendering examples](../demo/examples/).
 
 Only top-level, non-mutable types are projectable, matching the Alloy GUI.
-Untyped relations can be displayed but are preserved unchanged by projection.
+The input adapter lowers full membership and union alternatives to the extracted
+renderer's existing typed variants, with one node per atom at its deepest
+primitive type. Layout, theme management, controls and projection algorithm are
+unchanged. `projectInstance` returns this private rendering representation, not a
+document for interchange or persistence. Do not serialize its result as shared
+JSON; store the original document and projection assignments instead.
 
-The schema export is `alloy-a4f-visualizer/schema`. The old stylesheet path
-`alloy-a4f-visualizer/src/visualizer.css` remains an alias. Low-level graph,
+Public document loading checks the basic shape needed by the renderer and copies
+the input without mutating it. Full structural and semantic validation belongs
+to the independent Alloy Instance Format project, not this visualizer.
+
+Import the stylesheet using
+`alloy-a4f-visualizer/src/visualizer.css`; this physical path also works with Meteor.
+Low-level graph,
 renderer, style, interaction and theme helpers are exported for custom hosts;
 see [src/index.js](../src/index.js).
