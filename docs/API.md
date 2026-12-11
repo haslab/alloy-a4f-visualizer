@@ -17,6 +17,7 @@ import 'alloy-a4f-visualizer/src/visualizer.css'
 const visualizer = createVisualizer(document.getElementById('graph'), {
   preferences: savedPreferences,
   appearance: 'light',
+  traceStates: 1,
   onPreferencesChange(preferences) {
     persistPreferences(preferences)
   }
@@ -35,6 +36,7 @@ container. Imports are safe on the server, but mounting requires the DOM.
 | --- | --- |
 | `setDocument(document, initialIndex?)` | Load a new document and fit it. Trace states share a layout and viewport. Saved positions apply to the first document; replacement documents reset them. Invalid input leaves the previous document intact. |
 | `trace.next()`, `trace.previous()`, `trace.setIndex(index)` | Navigate states; the last state follows `loop`. |
+| `setTraceStates(count)` | Show this many consecutive trace states in separate panes, starting at the selected state and following the loop. Static instances always display one state. |
 | `projection.setProjection({ Person: 'Person$0' })`, `projection.clear()` | Focus an atom for each projected type, or clear projection. |
 | `setTheme(theme)` | Apply signature, relation and general settings. |
 | `setAppearance('light' \| 'dark')` | Choose foreground/outline colours; the host supplies a matching background. |
@@ -46,6 +48,16 @@ The host obtains instances and handles persistence and navigation between
 separate solver solutions. The component owns theme editing, layouts, positions,
 trace-state controls, projection controls and the context menu. Resizing a host
 pane resizes the renderer without resetting the viewport.
+
+`traceStates` is a positive integer and defaults to `1`. Multiple visible
+states use separate graph canvases within the component, with one shared
+trace-wide layout and atom-position map. Dragging one copy of an atom updates
+its other visible copies. Panning or zooming any state synchronizes the viewport
+of every visible state. Each pane displays its state index at the bottom right.
+Above a trace, a clickable overview shows its states, loop, and currently visible window.
+Advancing through the loop extends the overview; going backward revisits each unrolled position.
+The setting is presentation-only and
+is not stored in the instance document or theme preferences.
 
 ## Preferences
 

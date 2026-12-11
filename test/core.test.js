@@ -168,8 +168,11 @@ describe('Alloy visualizer core', function() {
         assert.equal(controller.next(), 's1')
         assert.equal(controller.next(), 's2')
         assert.equal(controller.next(), 's1')
+        assert.equal(controller.position(), 3)
+        assert.equal(controller.previous(), 's2')
+        assert.equal(controller.previous(), 's1')
         assert.equal(controller.previous(), 's0')
-        assert.deepEqual(changes, [['s0', 0], ['s1', 1], ['s2', 2], ['s1', 1], ['s0', 0]])
+        assert.deepEqual(changes, [['s0', 0], ['s1', 1], ['s2', 2], ['s1', 1], ['s2', 2], ['s1', 1], ['s0', 0]])
     })
 
     it('does not wrap backwards and rejects invalid state indices', function() {

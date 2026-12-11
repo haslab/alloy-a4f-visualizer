@@ -1,4 +1,14 @@
 import { iconMarkup } from './icons.js'
+import { traceStateAt } from './traceWindow.js'
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+let nextOverviewId = 0
+
+function svgElement(name, attributes = {}) {
+    const element = document.createElementNS(SVG_NS, name)
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value)
+    return element
+}
 
 /**
  * Renders navigation controls for the states of one Alloy trace.
@@ -9,6 +19,7 @@ import { iconMarkup } from './icons.js'
 export function createTraceControls(container, {
     controller,
     onChange,
+    visibleStates = () => 1,
     previousLabel = 'Previous trace state',
     nextLabel = 'Next trace state'
 } = {}) {
@@ -29,7 +40,61 @@ export function createTraceControls(container, {
     current.className = 'alloy-trace-current'
     current.setAttribute('aria-live', 'polite')
 
-    container.replaceChildren(previous, next, current)
+    const overview = svgElement('svg', { class: 'alloy-trace-overview', role: 'group', 'aria-label': 'Trace shape' })
+    const markerId = `alloy-trace-arrow-${nextOverviewId++}`
+    container.replaceChildren(previous, next, current, overview)
+
+    function renderOverview(index) {
+        const length = controller.length()
+        const loop = controller.loop()
+        const spacing = 44
+        const radius = 13
+        const position = controller.position()
+        const total = Math.max(length, position + visibleStates())
+        const width = Math.min(7, total) * spacing + 16
+        const left = Math.max(0, Math.min(position * spacing - (width - spacing) / 2, total * spacing + 16 - width))
+        overview.setAttribute('viewBox', `${left} 0 ${width} 72`)
+        overview.replaceChildren()
+        for (let state = 0; state < total - 1; state++) {
+            overview.append(svgElement('path', {
+                class: 'alloy-trace-overview-arrow',
+                d: `M ${state * spacing + 30} 44 H ${(state + 1) * spacing + 9}`,
+                'marker-end': `url(#${markerId})`
+            }))
+        }
+        const end = (total - 1) * spacing + 22
+        const target = (total - (length - loop)) * spacing + 22
+        overview.append(svgElement('path', {
+            class: 'alloy-trace-overview-arrow',
+            d: `M ${end} 29 C ${end} 3, ${target} 3, ${target} 29`,
+            'marker-end': `url(#${markerId})`
+        }))
+        const defs = svgElement('defs')
+        const marker = svgElement('marker', { id: markerId, markerWidth: 5, markerHeight: 5,
+            refX: 4, refY: 2.5, orient: 'auto', markerUnits: 'strokeWidth' })
+        marker.append(svgElement('path', { d: 'M 0 0 L 5 2.5 L 0 5 z' }))
+        defs.append(marker)
+        overview.prepend(defs)
+        for (let state = 0; state < total; state++) {
+            const labelIndex = traceStateAt(length, loop, state)
+            const group = svgElement('g', {
+                class: `alloy-trace-overview-state${state >= position && state < position + visibleStates() ? ' is-visible' : ''}`,
+                role: 'button', tabindex: '0', 'aria-label': `Go to trace position ${state} (state ${labelIndex})`
+            })
+            group.append(svgElement('circle', { cx: state * spacing + 22, cy: 44, r: radius }))
+            const label = svgElement('text', { x: state * spacing + 22, y: 44 })
+            label.textContent = labelIndex
+            group.append(label)
+            group.addEventListener('click', () => controller.setPosition(state))
+            group.addEventListener('keydown', event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    controller.setPosition(state)
+                }
+            })
+            overview.append(group)
+        }
+    }
 
     function render(state, index = controller.index()) {
         const hasState = controller.isTrace() && controller.length() > 0 && index >= 0
@@ -40,6 +105,8 @@ export function createTraceControls(container, {
         next.hidden = !hasState
         current.hidden = !hasState
         current.textContent = hasState ? index : ''
+        if (hasState) renderOverview(index)
+        else overview.replaceChildren()
         next.innerHTML = iconMarkup(controller.hasNext() && index === controller.length() - 1 ? 'undo' : 'arrow-right')
     }
 

@@ -19,6 +19,34 @@
     box-sizing: border-box;
 }
 .visualizer-graph { width: 100%; height: 100%; }
+.alloy-has-trace-overview .visualizer-graph { position: relative; top: 72px; height: calc(100% - 72px); }
+.alloy-has-trace-overview .alloy-trace-window { top: 72px; }
+.alloy-trace-window {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    min-width: 0;
+}
+.alloy-trace-window[hidden] { display: none !important; }
+.alloy-trace-pane {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border-right: 1px solid #999;
+}
+.alloy-trace-pane:last-child { border-right: 0; }
+.alloy-trace-pane-label {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    padding: 10px;
+    pointer-events: none;
+    color: #97adab;
+    font-size: 56px;
+    line-height: 1;
+}
+.alloy-trace-pane-graph { width: 100%; height: 100%; }
 
 /* Alloy context menu. */
 .alloy-visualizer-menu { margin: 0; width: auto; height: auto; }
@@ -82,6 +110,31 @@
 /* Trace navigation and projection controls. */
 .alloy-trace-controls { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 .alloy-trace-controls > button { pointer-events: auto; }
+.alloy-trace-overview {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: min(420px, calc(100% - 110px));
+    height: 72px;
+    transform: translateX(-50%);
+    overflow: hidden;
+    pointer-events: auto;
+    color: #333;
+}
+.alloy-trace-overview-arrow { fill: none; stroke: currentColor; stroke-width: 2; }
+.alloy-trace-overview marker { fill: currentColor; }
+.alloy-trace-overview-state { cursor: pointer; }
+.alloy-trace-overview-state circle { fill: #888; stroke: currentColor; stroke-width: 2; }
+.alloy-trace-overview-state.is-visible circle { fill: #fff; }
+.alloy-trace-overview-state text {
+    fill: currentColor;
+    text-anchor: middle;
+    dominant-baseline: central;
+    font: 14px sans-serif;
+    pointer-events: none;
+}
+.alloy-trace-overview-state:focus-visible { outline: none; }
+.alloy-trace-overview-state:focus-visible circle { stroke: #009933; stroke-width: 3; }
 .alloy-trace-previous, .alloy-trace-next {
     position: absolute;
     top: 50%;
@@ -93,6 +146,8 @@
 }
 .alloy-trace-previous { left: 0; padding-bottom: 0; }
 .alloy-trace-next { right: 0; }
+.alloy-has-trace-overview .alloy-trace-previous,
+.alloy-has-trace-overview .alloy-trace-next { top: calc(50% + 36px); }
 .alloy-trace-current {
     position: absolute;
     right: 0;
@@ -103,6 +158,7 @@
     font-size: 56px;
     line-height: 1;
 }
+.alloy-trace-controls.alloy-multi-state .alloy-trace-current { display: none; }
 .alloy-trace-previous, .alloy-trace-next, .alloy-projection-controls .cbutton {
     color: #009933;
     border: 0;

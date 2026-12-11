@@ -15,6 +15,7 @@ import { instanceToGraph } from './graphModel.js'
 import { createVisualizerState } from './visualizerState.js'
 import { createInitialStateResolver, serializePreferences } from './preferences.js'
 import { normalizeDocument } from './schema.js'
+import { traceWindowIndices } from './traceWindow.js'
 
 /**
  * Mounts the complete reusable visualizer canvas.
@@ -36,7 +37,8 @@ export function createVisualizer(container, {
     onPreferencesChange,
     onRender,
     onResetTheme,
-    appearance = 'light'
+    appearance = 'light',
+    traceStates = 1
 } = {}) {
     if (!container || !container.parentElement) {
         throw new TypeError('A visualizer container with a parent element is required')
@@ -44,6 +46,7 @@ export function createVisualizer(container, {
     // Validate before mounting so bad initial input cannot leave a live renderer.
     if (initialDocument !== undefined) initialDocument = normalizeDocument(initialDocument)
     if (appearance !== 'light' && appearance !== 'dark') throw new RangeError(`Unknown appearance: ${appearance}`)
+    if (!Number.isInteger(traceStates) || traceStates < 1) throw new RangeError('traceStates must be a positive integer')
 
     const canvas = container.parentElement
     const hadGraphClass = container.classList.contains('visualizer-graph')
@@ -69,6 +72,9 @@ export function createVisualizer(container, {
     let settingDocument = false
     let hasDocument = false
     let traceLayoutPending = false
+    let visibleTraceStates = traceStates
+    const windowRenderers = []
+    let syncingViewport = false
     const resolveInitialState = createInitialStateResolver(preferences)
     let projectionControls
     const traceController = createTraceController({ onChange: (state, index) => {
@@ -78,7 +84,10 @@ export function createVisualizer(container, {
         // Until the union layout is captured/fitted, replacing its elements
         // invalidates Cytoscape's pending layout/style work. Keep the selected
         // index current; layout completion renders that latest selection.
-        if (!settingDocument && !traceLayoutPending) render(visualizerState.projectedInstance(), { layout: false })
+        if (!settingDocument && !traceLayoutPending) {
+            if (isMultiStateTrace()) renderTraceWindow()
+            else render(visualizerState.projectedInstance(), { layout: false })
+        }
         if (onStateChange) onStateChange(state, index)
     } })
     const projectionController = createProjectionController({ onChange: value => {
@@ -118,26 +127,40 @@ export function createVisualizer(container, {
             && atomsForType(type).length > 0
     })
 
-    bindGraphInteractions(graph, {
-        onBackgroundContext: event => {
-            contextMenu.open({ kind: 'background', label: 'general' }, menuPosition(event))
-            return false
-        },
-        onNodeContext: event => {
-            const data = event.target.data()
-            contextMenu.open({ kind: 'node', labels: [data.type].concat(data.subsetSigs || []) }, menuPosition(event))
-            return false
-        },
-        onEdgeContext: event => {
-            const data = event.target.data()
-            contextMenu.open({ kind: 'edge', labels: [themeState.relationId(data)] }, menuPosition(event))
-            return false
-        },
-        onEdgeTap: event => event.target.select(),
-        onNodeFree: capturePositions,
-        onTap: () => contextMenu.hide(),
-        onRender
-    })
+    function bindInteractions(renderer) {
+        bindGraphInteractions(renderer, {
+            onBackgroundContext: event => {
+                contextMenu.open({ kind: 'background', label: 'general' }, menuPosition(event))
+                return false
+            },
+            onNodeContext: event => {
+                const data = event.target.data()
+                contextMenu.open({ kind: 'node', labels: [data.type].concat(data.subsetSigs || []) }, menuPosition(event))
+                return false
+            },
+            onEdgeContext: event => {
+                const data = event.target.data()
+                contextMenu.open({ kind: 'edge', labels: [themeState.relationId(data)] }, menuPosition(event))
+                return false
+            },
+            onEdgeTap: event => event.target.select(),
+            onNodeFree: event => {
+                if (renderer === graph) return positionStore.capture(graph)
+                const node = event.target
+                const next = positionStore.snapshot()
+                next[node.id()] = { ...node.position() }
+                positionStore.set(next)
+                for (const pane of windowRenderers) {
+                    if (pane.renderer === renderer) continue
+                    const copy = pane.renderer.getElementById(node.id())
+                    if (copy.length) copy.position(next[node.id()])
+                }
+            },
+            onTap: () => contextMenu.hide(),
+            onRender
+        })
+    }
+    bindInteractions(graph)
 
     function menuPosition(event) {
         const original = event.originalEvent || {}
@@ -152,9 +175,11 @@ export function createVisualizer(container, {
     }
 
     function refreshGraph() {
-        const selected = graph.$(':selected')
-        graph.elements().select().unselect()
-        selected.select()
+        for (const renderer of [graph, ...windowRenderers.map(pane => pane.renderer)]) {
+            const selected = renderer.$(':selected')
+            renderer.elements().select().unselect()
+            selected.select()
+        }
     }
 
     function hierarchyFor(graphData) {
@@ -169,6 +194,92 @@ export function createVisualizer(container, {
         const entry = [...(instance.types || []), ...(instance.sets || [])]
             .find(candidate => candidate.name === type)
         return entry ? entry.atoms : []
+    }
+
+    function isMultiStateTrace() {
+        return visibleTraceStates > 1 && traceController.isTrace()
+    }
+
+    function ensureWindowRenderers() {
+        while (windowRenderers.length > visibleTraceStates) {
+            const pane = windowRenderers.pop()
+            pane.renderer.destroy()
+            pane.element.remove()
+        }
+        while (windowRenderers.length < visibleTraceStates) {
+            const element = document.createElement('div')
+            element.className = 'alloy-trace-pane'
+            const label = document.createElement('div')
+            label.className = 'alloy-trace-pane-label'
+            const surface = document.createElement('div')
+            surface.className = 'alloy-trace-pane-graph'
+            element.append(label, surface)
+            windowContainer.append(element)
+            const renderer = cytoscape({ container: surface, elements: [] })
+            bindInteractions(renderer)
+            renderer.on('viewport', () => {
+                if (syncingViewport || !isMultiStateTrace()) return
+                syncingViewport = true
+                try {
+                    const zoom = renderer.zoom()
+                    const center = {
+                        x: (renderer.width() / 2 - renderer.pan('x')) / zoom,
+                        y: (renderer.height() / 2 - renderer.pan('y')) / zoom
+                    }
+                    for (const pane of windowRenderers) {
+                        if (pane.renderer === renderer) continue
+                        pane.renderer.viewport({ zoom, pan: {
+                            x: pane.renderer.width() / 2 - center.x * zoom,
+                            y: pane.renderer.height() / 2 - center.y * zoom
+                        } })
+                    }
+                } finally {
+                    syncingViewport = false
+                }
+            })
+            windowRenderers.push({ element, label, renderer })
+        }
+        windowContainer.style.gridTemplateColumns = `repeat(${visibleTraceStates}, minmax(0, 1fr))`
+    }
+
+    function fitWindow() {
+        const elements = graph.elements(':visible')
+        if (elements.length === 0) return
+        const bounds = elements.boundingBox()
+        syncingViewport = true
+        try {
+            for (const { renderer } of windowRenderers) {
+                renderer.resize()
+                const zoom = Math.min((renderer.width() - 40) / Math.max(bounds.w, 1),
+                    (renderer.height() - 60) / Math.max(bounds.h, 1))
+                if (!Number.isFinite(zoom) || zoom <= 0) continue
+                renderer.viewport({ zoom, pan: {
+                    x: renderer.width() / 2 - zoom * (bounds.x1 + bounds.x2) / 2,
+                    y: renderer.height() / 2 - zoom * (bounds.y1 + bounds.y2) / 2
+                } })
+            }
+        } finally {
+            syncingViewport = false
+        }
+    }
+
+    function renderTraceWindow() {
+        const traceDocument = visualizerState.currentDocument()
+        ensureWindowRenderers()
+        windowContainer.hidden = false
+        traceContainer.classList.add('alloy-multi-state')
+        container.style.visibility = 'hidden'
+        const assignments = projectionController.snapshot().assignments
+        const indices = traceWindowIndices(traceDocument, traceController.position(), visibleTraceStates)
+        indices.forEach((index, slot) => {
+            const pane = windowRenderers[slot]
+            const stateGraph = instanceToGraph(projectInstance(traceDocument.states[index], assignments))
+            pane.renderer.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
+            replaceGraph(pane.renderer, stateGraph)
+            positionStore.apply(pane.renderer)
+            pane.renderer.elements().recalculateRenderedStyle(false).dirtyStyleCache()
+            pane.label.textContent = index
+        })
     }
 
     function addProjection(type) {
@@ -198,6 +309,7 @@ export function createVisualizer(container, {
         const document = visualizerState.currentDocument()
         const isTrace = document && document.loop >= 0
         traceLayoutPending = Boolean(isTrace)
+        if (isTrace && isMultiStateTrace()) graph.remove(graph.elements())
         const assignments = projectionController.snapshot().assignments
         const states = isTrace
             ? document.states.map(state => projectInstance(state, assignments))
@@ -233,10 +345,13 @@ export function createVisualizer(container, {
         if (isTrace) {
             if (layoutElements.length === 0) {
                 traceLayoutPending = false
-                const currentGraph = instanceToGraph(visualizerState.projectedInstance())
-                themeState.setHierarchy(hierarchyFor(currentGraph))
-                graph.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
-                replaceGraph(graph, currentGraph)
+                if (isMultiStateTrace()) renderTraceWindow()
+                else {
+                    const currentGraph = instanceToGraph(visualizerState.projectedInstance())
+                    themeState.setHierarchy(hierarchyFor(currentGraph))
+                    graph.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
+                    replaceGraph(graph, currentGraph)
+                }
                 return
             }
             // Keep the union of trace atoms in the renderer until layoutstop.
@@ -247,10 +362,14 @@ export function createVisualizer(container, {
                     if (destroyed || generation !== documentGeneration || layoutRun !== layoutGeneration) return
                     graph.resize()
                     positionStore.capture(layoutElements)
-                    if (layoutElements.length > 0) graph.fit(layoutElements, 20)
-
                     traceLayoutPending = false
-                    render(visualizerState.projectedInstance(), { layout: false, capturePositions: false })
+                    if (isMultiStateTrace()) {
+                        renderTraceWindow()
+                        fitWindow()
+                    } else {
+                        graph.fit(layoutElements, 20)
+                        render(visualizerState.projectedInstance(), { layout: false, capturePositions: false })
+                    }
                 })
             }
         } else {
@@ -275,7 +394,10 @@ export function createVisualizer(container, {
 
     function render(instance = visualizerState.projectedInstance(), { layout = true, capturePositions = true } = {}) {
         if (!instance) return
-        if (capturePositions && graph.nodes().length > 0) positionStore.capture(graph)
+        if (capturePositions && graph.nodes().length > 0 && !isMultiStateTrace()) positionStore.capture(graph)
+        windowContainer.hidden = true
+        traceContainer.classList.remove('alloy-multi-state')
+        container.style.visibility = ''
         const graphData = instanceToGraph(instance)
         themeState.setHierarchy(hierarchyFor(graphData))
         graph.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
@@ -295,6 +417,8 @@ export function createVisualizer(container, {
         nextDocument = normalizeDocument(nextDocument)
         const replacingDocument = hasDocument
         hasDocument = true
+        canvas.classList.toggle('alloy-has-trace-overview', nextDocument.loop >= 0)
+        graph.resize()
         const selectedIndex = resolveInitialState(nextDocument, initialIndex)
         // A new instance/trace gets its own viewport transform after layout.
         // State changes inside the same trace use render() directly and keep
@@ -332,6 +456,7 @@ export function createVisualizer(container, {
         if (value !== 'dark' && value !== 'light') throw new RangeError(`Unknown appearance: ${value}`)
         currentAppearance = value
         graph.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
+        for (const pane of windowRenderers) pane.renderer.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
         return currentAppearance
     }
 
@@ -340,15 +465,43 @@ export function createVisualizer(container, {
     }
 
     function isEmpty() {
+        if (isMultiStateTrace()) return windowRenderers.every(pane => pane.renderer.nodes(':visible').length === 0)
         return graph.nodes(':visible').length === 0
     }
 
     function capturePositions() {
+        if (isMultiStateTrace()) return positionStore.snapshot()
         return positionStore.capture(graph)
     }
 
     function applyPositions() {
+        if (isMultiStateTrace()) {
+            for (const pane of windowRenderers) positionStore.apply(pane.renderer)
+            return positionStore.snapshot()
+        }
         return positionStore.apply(graph)
+    }
+
+    function setTraceStates(count) {
+        if (!Number.isInteger(count) || count < 1) throw new RangeError('traceStates must be a positive integer')
+        if (count === visibleTraceStates) return count
+        const wasMultiState = isMultiStateTrace()
+        visibleTraceStates = count
+        traceControls.update()
+        if (hasDocument && traceController.isTrace() && !traceLayoutPending) {
+            if (isMultiStateTrace() && wasMultiState) {
+                renderTraceWindow()
+                fitWindow()
+            } else if (wasMultiState) {
+                graph.fit(graph.elements(':visible'), 20)
+                render(visualizerState.projectedInstance(), { layout: false, capturePositions: false })
+            } else {
+                // The first multi-state view needs the trace-wide union graph
+                // to measure and fit all states; subsequent count changes do not.
+                render(visualizerState.projectedInstance(), { layout: true, capturePositions: false })
+            }
+        }
+        return count
     }
 
     function clearPositions() {
@@ -385,7 +538,12 @@ export function createVisualizer(container, {
     controlsContainer.append(traceContainer, projectionContainer)
     container.parentElement.insertBefore(controlsContainer, container)
 
-    const traceControls = createTraceControls(traceContainer, { controller: traceController })
+    const windowContainer = document.createElement('div')
+    windowContainer.className = 'alloy-trace-window'
+    windowContainer.hidden = true
+    canvas.append(windowContainer)
+
+    const traceControls = createTraceControls(traceContainer, { controller: traceController, visibleStates: () => visibleTraceStates })
     projectionControls = createProjectionControls(projectionContainer, { controller: projectionController, atomsForType })
 
     function destroy() {
@@ -395,18 +553,26 @@ export function createVisualizer(container, {
         contextMenu.hide()
         contextMenu.destroy()
         graph.destroy()
+        for (const pane of windowRenderers) pane.renderer.destroy()
         if (unsubscribeTheme) unsubscribeTheme()
         if (unsubscribePositions) unsubscribePositions()
         if (traceControls) traceControls.destroy()
         if (projectionControls) projectionControls.destroy()
         controlsContainer.remove()
+        windowContainer.remove()
+        canvas.classList.remove('alloy-has-trace-overview')
+        container.style.visibility = ''
         if (!hadGraphClass) container.classList.remove('visualizer-graph')
         if (!hadCanvasClass) canvas.classList.remove('visualizer-canvas')
     }
 
     // Hosts commonly resize panes without resizing the browser window.
     const resizeObserver = typeof ResizeObserver === 'function'
-        ? new ResizeObserver(() => { if (!destroyed) graph.resize() })
+        ? new ResizeObserver(() => {
+            if (destroyed) return
+            graph.resize()
+            if (isMultiStateTrace() && !traceLayoutPending) fitWindow()
+        })
         : undefined
     resizeObserver?.observe(container)
 
@@ -424,6 +590,7 @@ export function createVisualizer(container, {
         trace: traceController,
         projection: projectionController,
         setDocument,
+        setTraceStates,
         setTheme,
         setAppearance,
         snapshot,

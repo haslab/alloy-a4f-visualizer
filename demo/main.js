@@ -3,6 +3,9 @@ import { createVisualizer, normalizeDocument } from '../src/index.js'
 const status = document.getElementById('status')
 const visualizer = createVisualizer(document.getElementById('graph'))
 const controller = visualizer.trace
+document.getElementById('traceStates').addEventListener('change', event => {
+    visualizer.setTraceStates(Number(event.target.value))
+})
 
 function loadDocument(documentValue) {
     const normalized = normalizeDocument(documentValue)

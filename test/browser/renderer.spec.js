@@ -74,6 +74,37 @@ test('demo navigation uses official inline SVGs without icon CSS or font request
     await expect(page.getByRole('button', { name: 'Next trace state', exact: true })).toBeEnabled()
 })
 
+test('trace overview shows the loop and navigates to a selected state', async ({ page }) => {
+    await load(page, 'trace.json')
+    const overview = page.locator('.alloy-trace-overview')
+    await expect(overview).toBeVisible()
+    await expect(overview.locator('.alloy-trace-overview-state')).toHaveCount(3)
+    await expect(overview.locator('.alloy-trace-overview-arrow')).toHaveCount(3)
+    await overview.getByRole('button', { name: 'Go to trace position 2 (state 2)' }).click()
+    await expect(page.locator('.alloy-trace-current')).toHaveText('2')
+    await page.evaluate(() => window.visualizer.setTraceStates(2))
+    await expect(overview.locator('.alloy-trace-overview-state.is-visible')).toHaveCount(2)
+    await load(page, 'instance.json')
+    await expect(overview).toBeHidden()
+})
+
+test('trace overview unrolls the loop without covering the graph', async ({ page }) => {
+    await load(page, 'trace.json')
+    const overview = page.locator('.alloy-trace-overview')
+    const next = page.getByRole('button', { name: 'Next trace state' })
+    for (let step = 0; step < 5; step++) await next.click()
+    await expect(overview.locator('.alloy-trace-overview-state text')).toHaveText(['0', '1', '2', '1', '2', '1'])
+    await expect(page.locator('.alloy-trace-current')).toHaveText('1')
+    const separated = await page.evaluate(() => {
+        const overview = document.querySelector('.alloy-trace-overview').getBoundingClientRect()
+        const graph = document.querySelector('.visualizer-graph').getBoundingClientRect()
+        return overview.bottom <= graph.top
+    })
+    expect(separated).toBe(true)
+    await page.getByRole('button', { name: 'Previous trace state' }).click()
+    await expect(page.locator('.alloy-trace-current')).toHaveText('2')
+})
+
 test('projection assignments survive document replacement and preference restoration', async ({ page }) => {
     await load(page, 'instance.json')
     await page.evaluate(() => window.visualizer.projection.setProjection({ Person: 'Person$1' }))
@@ -188,6 +219,128 @@ test('looping trace changes the displayed Node atoms', async ({ page }) => {
     expect(await nodes()).toEqual(['Node$0'])
     await page.getByRole('button', { name: 'Next trace state', exact: true }).click()
     expect(await nodes()).toEqual(['Node$0', 'Node$1'])
+})
+
+test('demo displays a rolling two-state trace window in separate canvases', async ({ page }) => {
+    await page.goto('/')
+    await page.selectOption('#traceStates', '2')
+    await page.selectOption('#example', 'trace.json')
+    await expect(page.locator('#status')).toHaveText('Loaded 3 states.')
+    const panes = page.locator('.alloy-trace-pane')
+    await expect(panes).toHaveCount(2)
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.alloy-trace-pane-graph')]
+        .map(surface => surface._cyreg.cy.nodes().map(node => node.id())))).toEqual([
+        ['Node$0'], ['Node$0', 'Node$1']
+    ])
+    await expect(panes.locator('.alloy-trace-pane-label')).toHaveText(['0', '1'])
+    await expect(page.locator('.alloy-trace-current')).toBeHidden()
+    expect(await page.evaluate(() => [...document.querySelectorAll('.alloy-trace-pane')]
+        .map(pane => ({ overflow: getComputedStyle(pane).overflow, bounds: pane.getBoundingClientRect().toJSON() }))
+        .every((pane, slot, all) => pane.overflow === 'hidden'
+            && (slot === 0 || all[slot - 1].bounds.right <= pane.bounds.left)))).toBe(true)
+    const synced = await page.evaluate(() => {
+        const [left, right] = [...document.querySelectorAll('.alloy-trace-pane-graph')]
+            .map(surface => surface._cyreg.cy)
+        left.viewport({ zoom: left.zoom() * 1.2, pan: { x: left.pan('x') + 15, y: left.pan('y') - 10 } })
+        const view = cy => ({ zoom: cy.zoom(), center: {
+            x: (cy.width() / 2 - cy.pan('x')) / cy.zoom(),
+            y: (cy.height() / 2 - cy.pan('y')) / cy.zoom()
+        } })
+        return [view(left), view(right)]
+    })
+    expect(synced[1].zoom).toBeCloseTo(synced[0].zoom)
+    expect(synced[1].center.x).toBeCloseTo(synced[0].center.x)
+    expect(synced[1].center.y).toBeCloseTo(synced[0].center.y)
+    const before = await page.evaluate(() => [...document.querySelectorAll('.alloy-trace-pane-graph')]
+        .map(surface => ({ zoom: surface._cyreg.cy.zoom(), pan: surface._cyreg.cy.pan() })))
+    await page.getByRole('button', { name: 'Next trace state', exact: true }).click()
+    expect(await page.evaluate(() => [...document.querySelectorAll('.alloy-trace-pane-graph')]
+        .map(surface => surface._cyreg.cy.nodes().map(node => node.id())))).toEqual([
+        ['Node$0', 'Node$1'], ['Node$0']
+    ])
+    await expect(panes.locator('.alloy-trace-pane-label')).toHaveText(['1', '2'])
+    expect(await page.evaluate(() => [...document.querySelectorAll('.alloy-trace-pane-graph')]
+        .map(surface => ({ zoom: surface._cyreg.cy.zoom(), pan: surface._cyreg.cy.pan() })))).toEqual(before)
+})
+
+test('dragging a repeated atom updates its shared position in every visible state', async ({ page }) => {
+    await load(page, 'trace.json')
+    await page.evaluate(() => window.visualizer.setTraceStates(2))
+    await settle(page)
+    const result = await page.evaluate(() => {
+        const copies = [...document.querySelectorAll('.alloy-trace-pane-graph')]
+            .map(surface => surface._cyreg.cy.getElementById('Node$0'))
+        const second = copies[1]
+        second.position({ x: second.position('x') + 50, y: second.position('y') + 20 })
+        second.emit('free')
+        return {
+            positions: window.visualizer.snapshot().positions,
+            gap: copies[1].position('x') - copies[0].position('x'),
+            y: copies.map(node => node.position('y'))
+        }
+    })
+    expect(result.positions['Node$0']).toBeDefined()
+    expect(result.gap).toBe(0)
+    expect(result.y[0]).toBe(result.y[1])
+    await page.evaluate(() => window.visualizer.trace.next())
+    expect(await page.evaluate(() => document.querySelector('.alloy-trace-pane-graph')
+        ._cyreg.cy.getElementById('Node$0').position('y'))).toBe(result.y[0])
+})
+
+test('changing an established trace window reuses the shared layout', async ({ page }) => {
+    await load(page, 'trace.json')
+    expect(await page.evaluate(() => {
+        try { window.visualizer.setTraceStates(0) } catch (error) { return error.name }
+    })).toBe('RangeError')
+    await page.evaluate(() => window.visualizer.setTraceStates(2))
+    await expect(page.locator('.alloy-trace-pane')).toHaveCount(2)
+    await expect(page.locator('.alloy-trace-window')).toBeVisible()
+    await settle(page)
+    const measurements = await page.evaluate(() => {
+        const base = document.getElementById('graph')._cyreg.cy
+        let layouts = 0
+        const layout = base.layout.bind(base)
+        base.layout = (...args) => { layouts++; return layout(...args) }
+        window.visualizer.setTraceStates(3)
+        const countAfterExpansion = document.querySelectorAll('.alloy-trace-pane').length
+        window.visualizer.setTraceStates(1)
+        return { layouts, countAfterExpansion, nodes: base.nodes().map(node => node.id()),
+            state: window.visualizer.trace.index(), hidden: document.querySelector('.alloy-trace-window').hidden }
+    })
+    expect(measurements.layouts).toBe(0)
+    expect(measurements.countAfterExpansion).toBe(3)
+    expect(measurements).toEqual({ layouts: 0, countAfterExpansion: 3,
+        nodes: ['Node$0'], state: 0, hidden: true })
+    await expect(page.locator('.alloy-trace-window')).toBeHidden()
+})
+
+test('empty traces still display separate state panes', async ({ page }) => {
+    await page.evaluate(() => window.visualizer.setTraceStates(2))
+    await page.evaluate(() => window.visualizer.setDocument({
+        states: [
+            { types: [], sets: [], rels: [] },
+            { types: [], sets: [], rels: [] }
+        ], loop: 0
+    }))
+    const panes = page.locator('.alloy-trace-pane')
+    await expect(panes).toHaveCount(2)
+    await expect(panes.locator('.alloy-trace-pane-label')).toHaveText(['0', '1'])
+    await page.evaluate(() => window.visualizer.trace.next())
+    await expect(panes.locator('.alloy-trace-pane-label')).toHaveText(['1', '0'])
+})
+
+test('multi-state projection applies to each visible state without changing the source document', async ({ page }) => {
+    await load(page, 'projection-trace.json')
+    await page.evaluate(() => window.visualizer.setTraceStates(2))
+    await settle(page)
+    const before = await page.evaluate(() => window.visualizer.shareInstanceDocument())
+    await page.evaluate(() => window.visualizer.projection.setProjection({ Person: 'Person$0' }))
+    await settle(page)
+    expect(await page.evaluate(() => [...document.querySelectorAll('.alloy-trace-pane-graph')]
+        .every(surface => surface._cyreg.cy.nodes().length > 0))).toBe(true)
+    expect(await page.evaluate(() => window.visualizer.shareInstanceDocument())).toEqual(before)
+    await page.evaluate(() => window.visualizer.trace.next())
+    expect(await page.evaluate(() => window.visualizer.projection.snapshot().assignments.Person)).toBe('Person$0')
 })
 
 test('looping trace updates after navigation during initial layout', async ({ page }) => {
