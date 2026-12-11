@@ -31,7 +31,6 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:browser": "playwright test",
-    "test:projection": "node test/run-projection-ground-truth.mjs",
     "test:package": "node test/package-smoke.mjs",
     "check": "npm test && npm run test:package && npm run test:browser",
     "demo": "node demo/server.js"

@@ -76,25 +76,6 @@ This runs core, package and browser checks. Browser tests use installed Google
 Chrome by default. Alternatively, run `npx playwright install chromium` and
 `E2E_CHANNEL=chromium npm run check`.
 
-### Projection integration test
-
-The optional projection test uses the separate
-[Alloy Web API](https://github.com/haslab/alloy-web-api), a Java/Quarkus service
-that exposes the Alloy library over HTTP. It obtains instances through
-`/getInstances` and compares this visualizer's local projection with Alloy's
-reference result from `/getProjection`.
-
-Follow the API project's README to build and start it, then run:
-
-```sh
-ALLOY_WEB_API_URL=http://localhost:4001 npm run test:projection
-```
-
-The API is only needed for this integration test, not for the demo or rendering.
-Without `ALLOY_WEB_API_URL`, the ordinary test suite skips this comparison.
-The live oracle needs the API version that emits the shared format;
-old flat relation typing is not accepted as public visualizer input.
-
 ## Credits and licensing
 
 Source code is licensed under the [MIT License](LICENSE).
