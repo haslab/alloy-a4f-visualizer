@@ -21,7 +21,7 @@ try {
             `Unexpected release file: ${entry}`)
     }
     await writeFile(path.join(temporary, 'package.json'), JSON.stringify({ private: true, type: 'module' }))
-    run(['install', path.join(temporary, packed.filename), '--offline', '--ignore-scripts',
+    run(['install', path.join(temporary, packed.filename), '--ignore-scripts',
         '--omit=dev', '--no-audit', '--no-fund', '--package-lock=false'], temporary)
     const consumer = `
         import assert from 'node:assert/strict'
