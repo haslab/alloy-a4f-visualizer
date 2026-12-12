@@ -11,6 +11,8 @@ permissions:
 jobs:
   component:
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.60.0-noble
     strategy:
       matrix:
         node: [22, 24]
@@ -21,7 +23,6 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
       - run: npm run check
         env:
           E2E_CHANNEL: chromium
