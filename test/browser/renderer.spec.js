@@ -67,6 +67,7 @@ test('demo navigation uses official inline SVGs without icon CSS or font request
     expect(size.height).toBe(48)
     expect(size.width).toBeGreaterThan(48)
     await next.click()
+    await expect(next.locator('svg')).toHaveAttribute('data-icon', 'undo')
     await next.click()
     await expect(next.locator('svg')).toHaveAttribute('data-icon', 'undo')
     await expect(next.locator('svg path')).toHaveAttribute('d', /^M/)
@@ -124,7 +125,9 @@ test('one-state self-loop leaves the atom inside its graph viewport', async ({ p
     expect(sizes.node.y2).toBeLessThanOrEqual(sizes.graph.height)
     expect(sizes.graph.bottom).toBeLessThanOrEqual(sizes.canvas.bottom)
     await expect(page.locator('.alloy-trace-overview-arrow').last())
-        .toHaveAttribute('d', /^M 32 36 C 58 14, 58 67, 32 52$/)
+        .toHaveAttribute('d', /^M 31 33 C 56 -5, -12 -5, 13 33$/)
+    await expect(page.getByRole('button', { name: 'Next trace state' }).locator('svg'))
+        .toHaveAttribute('data-icon', 'undo')
 })
 
 test('projection assignments survive document replacement and preference restoration', async ({ page }) => {
