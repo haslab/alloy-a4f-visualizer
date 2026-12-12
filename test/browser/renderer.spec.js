@@ -105,6 +105,28 @@ test('trace overview unrolls the loop without covering the graph', async ({ page
     await expect(page.locator('.alloy-trace-current')).toHaveText('2')
 })
 
+test('one-state self-loop leaves the atom inside its graph viewport', async ({ page }) => {
+    await page.addStyleTag({ content: '.visualizer-canvas { height: 400px }' })
+    await page.evaluate(() => window.visualizer.setDocument({
+        states: [{ types: [
+            { name: 'univ', parent: null, atoms: ['a$0'] },
+            { name: 'a', parent: 'univ', atoms: ['a$0'] }
+        ], sets: [], rels: [] }], loop: 0
+    }))
+    await settle(page)
+    const sizes = await page.evaluate(() => {
+        const cy = window.testGraph
+        return { zoom: cy.zoom(), graph: document.querySelector('.visualizer-graph').getBoundingClientRect().toJSON(),
+            canvas: document.querySelector('.visualizer-canvas').getBoundingClientRect().toJSON(),
+            node: cy.nodes().first().renderedBoundingBox() }
+    })
+    expect(sizes.node.y1).toBeGreaterThanOrEqual(0)
+    expect(sizes.node.y2).toBeLessThanOrEqual(sizes.graph.height)
+    expect(sizes.graph.bottom).toBeLessThanOrEqual(sizes.canvas.bottom)
+    await expect(page.locator('.alloy-trace-overview-arrow').last())
+        .toHaveAttribute('d', /^M 32 36 C 58 14, 58 67, 32 52$/)
+})
+
 test('projection assignments survive document replacement and preference restoration', async ({ page }) => {
     await load(page, 'instance.json')
     await page.evaluate(() => window.visualizer.projection.setProjection({ Person: 'Person$1' }))

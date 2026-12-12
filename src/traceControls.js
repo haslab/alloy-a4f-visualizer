@@ -64,9 +64,11 @@ export function createTraceControls(container, {
         }
         const end = (total - 1) * spacing + 22
         const target = (total - (length - loop)) * spacing + 22
+        const loopPath = end === target
+            ? `M ${end + 10} 36 C ${end + 36} 14, ${end + 36} 67, ${end + 10} 52`
+            : `M ${end} 29 C ${end} 3, ${target} 3, ${target} 29`
         overview.append(svgElement('path', {
-            class: 'alloy-trace-overview-arrow',
-            d: `M ${end} 29 C ${end} 3, ${target} 3, ${target} 29`,
+            class: 'alloy-trace-overview-arrow', d: loopPath,
             'marker-end': `url(#${markerId})`
         }))
         const defs = svgElement('defs')
