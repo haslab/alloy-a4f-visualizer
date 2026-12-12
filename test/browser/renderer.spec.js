@@ -362,9 +362,9 @@ test('looping trace changes the displayed Node atoms', async ({ page }) => {
 
 test('demo displays a rolling two-state trace window in separate canvases', async ({ page }) => {
     await page.goto('/')
-    await page.selectOption('#traceStates', '2')
     await page.selectOption('#example', 'trace.json')
     await expect(page.locator('#status')).toHaveText('Loaded 3 states.')
+    await page.getByRole('button', { name: 'Change visible trace columns' }).click()
     const panes = page.locator('.alloy-trace-pane')
     await expect(panes).toHaveCount(2)
     await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.alloy-trace-pane-graph')]
@@ -400,6 +400,19 @@ test('demo displays a rolling two-state trace window in separate canvases', asyn
     await expect(panes.locator('.alloy-trace-pane-label')).toHaveText(['1', '2'])
     expect(await page.evaluate(() => [...document.querySelectorAll('.alloy-trace-pane-graph')]
         .map(surface => ({ zoom: surface._cyreg.cy.zoom(), pan: surface._cyreg.cy.pan() })))).toEqual(before)
+})
+
+test('trace column control cycles and is hidden for static instances', async ({ page }) => {
+    await page.goto('/')
+    await page.selectOption('#example', 'instance.json')
+    const columns = page.getByRole('button', { name: 'Change visible trace columns' })
+    await expect(columns).toBeHidden()
+    await page.selectOption('#example', 'trace.json')
+    await expect(columns).toBeVisible()
+    for (const count of [2, 3, 4, 1]) {
+        await columns.click()
+        await expect(page.locator('.alloy-trace-pane:visible')).toHaveCount(count === 1 ? 0 : count)
+    }
 })
 
 test('dragging a repeated atom updates its shared position in every visible state', async ({ page }) => {

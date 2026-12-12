@@ -7,9 +7,6 @@ document.getElementById('appearance').addEventListener('change', event => {
     visualizer.setAppearance(event.target.value)
     document.getElementById('instanceViewer').classList.toggle('demo-dark', event.target.value === 'dark')
 })
-document.getElementById('traceStates').addEventListener('change', event => {
-    visualizer.setTraceStates(Number(event.target.value))
-})
 
 function loadDocument(documentValue) {
     const normalized = normalizeDocument(documentValue)

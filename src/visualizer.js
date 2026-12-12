@@ -572,7 +572,11 @@ export function createVisualizer(container, {
     emptyMessage.hidden = true
     canvas.append(emptyMessage)
 
-    const traceControls = createTraceControls(traceContainer, { controller: traceController, visibleStates: () => visibleTraceStates })
+    const traceControls = createTraceControls(traceContainer, {
+        controller: traceController,
+        visibleStates: () => visibleTraceStates,
+        onVisibleStatesChange: setTraceStates
+    })
     projectionControls = createProjectionControls(projectionContainer, { controller: projectionController, atomsForType })
 
     function destroy() {

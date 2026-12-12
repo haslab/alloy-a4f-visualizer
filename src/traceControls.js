@@ -20,6 +20,7 @@ export function createTraceControls(container, {
     controller,
     onChange,
     visibleStates = () => 1,
+    onVisibleStatesChange,
     previousLabel = 'Previous trace state',
     nextLabel = 'Next trace state'
 } = {}) {
@@ -41,8 +42,14 @@ export function createTraceControls(container, {
     current.setAttribute('aria-live', 'polite')
 
     const overview = svgElement('svg', { class: 'alloy-trace-overview', role: 'group', 'aria-label': 'Trace shape' })
+    const columns = document.createElement('button')
+    columns.type = 'button'
+    columns.className = 'alloy-trace-columns'
+    columns.setAttribute('aria-label', 'Change visible trace columns')
+    columns.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="4" width="9" height="16" rx="1"/><rect x="13" y="4" width="9" height="16" rx="1"/></svg>'
+    columns.addEventListener('click', () => onVisibleStatesChange(visibleStates() % 4 + 1))
     const markerId = `alloy-trace-arrow-${nextOverviewId++}`
-    container.replaceChildren(previous, next, current, overview)
+    container.replaceChildren(previous, next, current, overview, columns)
 
     function renderOverview(index) {
         const length = controller.length()
@@ -107,6 +114,8 @@ export function createTraceControls(container, {
         next.hidden = !hasState
         current.hidden = !hasState
         current.textContent = hasState ? index : ''
+        columns.hidden = !hasState
+        columns.title = `Visible trace columns: ${visibleStates()} (click to change)`
         if (hasState) renderOverview(index)
         else overview.replaceChildren()
         next.innerHTML = iconMarkup(hasState && controller.position() + visibleStates() - 1 >= controller.length() - 1 ? 'undo' : 'arrow-right')

@@ -128,6 +128,23 @@
 /* Trace navigation and projection controls. */
 .alloy-trace-controls { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 .alloy-trace-controls > button { pointer-events: auto; }
+.alloy-trace-columns[hidden] { display: none !important; }
+.alloy-trace-columns {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 32px;
+    height: 32px;
+    padding: 5px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #6d8a88;
+    cursor: pointer;
+}
+.alloy-trace-columns svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.alloy-trace-columns:hover { background: #e5e7eb; color: #333; }
+.alloy-trace-columns:focus-visible { outline: 2px solid #337ab7; }
 .alloy-trace-overview {
     position: absolute;
     top: 0;
