@@ -46,8 +46,8 @@ container. Imports are safe on the server, but mounting requires the DOM.
 
 The host obtains instances and handles persistence and navigation between
 separate solver solutions. The component owns theme editing, layouts, positions,
-trace-state controls, projection controls and the context menu. Resizing a host
-pane resizes the renderer without resetting the viewport.
+trace-state controls, projection controls, the empty-instance label and the
+context menu. Resizing a host pane resizes the renderer without resetting the viewport.
 
 `traceStates` is a positive integer and defaults to `1`. Multiple visible
 states use separate graph canvases within the component, with one shared

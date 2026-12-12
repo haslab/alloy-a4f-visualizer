@@ -71,6 +71,7 @@ export function createVisualizer(container, {
     const visualizerState = createVisualizerState({ onChange })
     let settingDocument = false
     let hasDocument = false
+    let hasRendered = false
     let traceLayoutPending = false
     let visibleTraceStates = traceStates
     const windowRenderers = []
@@ -176,9 +177,23 @@ export function createVisualizer(container, {
 
     function refreshGraph() {
         for (const renderer of [graph, ...windowRenderers.map(pane => pane.renderer)]) {
-            const selected = renderer.$(':selected')
-            renderer.elements().select().unselect()
-            selected.select()
+            renderer.elements().updateStyle()
+        }
+        updateEmptyMessage()
+    }
+
+    function updateEmptyMessage() {
+        const update = (message, renderer) => {
+            message.hidden = !hasRendered || renderer.nodes().some(node => node.style('display') !== 'none')
+            if (!message.hidden) message.textContent = renderer.nodes().length === 0
+                ? 'No atoms in this instance.' : 'All atoms hidden by theme.'
+        }
+        if (isMultiStateTrace()) {
+            emptyMessage.hidden = true
+            windowRenderers.forEach(pane => update(pane.emptyMessage, pane.renderer))
+        } else {
+            windowRenderers.forEach(pane => { pane.emptyMessage.hidden = true })
+            update(emptyMessage, graph)
         }
     }
 
@@ -213,7 +228,10 @@ export function createVisualizer(container, {
             label.className = 'alloy-trace-pane-label'
             const surface = document.createElement('div')
             surface.className = 'alloy-trace-pane-graph'
-            element.append(label, surface)
+            const paneEmptyMessage = document.createElement('div')
+            paneEmptyMessage.className = 'alloy-empty-instance'
+            paneEmptyMessage.hidden = true
+            element.append(label, surface, paneEmptyMessage)
             windowContainer.append(element)
             const renderer = cytoscape({ container: surface, elements: [] })
             bindInteractions(renderer)
@@ -237,7 +255,7 @@ export function createVisualizer(container, {
                     syncingViewport = false
                 }
             })
-            windowRenderers.push({ element, label, renderer })
+            windowRenderers.push({ element, label, renderer, emptyMessage: paneEmptyMessage })
         }
         windowContainer.style.gridTemplateColumns = `repeat(${visibleTraceStates}, minmax(0, 1fr))`
     }
@@ -280,6 +298,7 @@ export function createVisualizer(container, {
             pane.renderer.elements().recalculateRenderedStyle(false).dirtyStyleCache()
             pane.label.textContent = index
         })
+        updateEmptyMessage()
     }
 
     function addProjection(type) {
@@ -351,6 +370,7 @@ export function createVisualizer(container, {
                     themeState.setHierarchy(hierarchyFor(currentGraph))
                     graph.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
                     replaceGraph(graph, currentGraph)
+                    updateEmptyMessage()
                 }
                 return
             }
@@ -394,6 +414,7 @@ export function createVisualizer(container, {
 
     function render(instance = visualizerState.projectedInstance(), { layout = true, capturePositions = true } = {}) {
         if (!instance) return
+        hasRendered = true
         if (capturePositions && graph.nodes().length > 0 && !isMultiStateTrace()) positionStore.capture(graph)
         windowContainer.hidden = true
         traceContainer.classList.remove('alloy-multi-state')
@@ -402,6 +423,7 @@ export function createVisualizer(container, {
         themeState.setHierarchy(hierarchyFor(graphData))
         graph.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
         replaceGraph(graph, graphData)
+        updateEmptyMessage()
         if (layout) applyCurrentLayout()
         else {
             positionStore.apply(graph)
@@ -465,8 +487,9 @@ export function createVisualizer(container, {
     }
 
     function isEmpty() {
-        if (isMultiStateTrace()) return windowRenderers.every(pane => pane.renderer.nodes(':visible').length === 0)
-        return graph.nodes(':visible').length === 0
+        const noVisibleAtoms = renderer => renderer.nodes().every(node => node.style('display') === 'none')
+        if (isMultiStateTrace()) return windowRenderers.every(pane => noVisibleAtoms(pane.renderer))
+        return noVisibleAtoms(graph)
     }
 
     function capturePositions() {
@@ -543,6 +566,12 @@ export function createVisualizer(container, {
     windowContainer.hidden = true
     canvas.append(windowContainer)
 
+    const emptyMessage = document.createElement('div')
+    emptyMessage.className = 'alloy-empty-instance'
+    emptyMessage.textContent = 'No atoms in this instance.'
+    emptyMessage.hidden = true
+    canvas.append(emptyMessage)
+
     const traceControls = createTraceControls(traceContainer, { controller: traceController, visibleStates: () => visibleTraceStates })
     projectionControls = createProjectionControls(projectionContainer, { controller: projectionController, atomsForType })
 
@@ -560,6 +589,7 @@ export function createVisualizer(container, {
         if (projectionControls) projectionControls.destroy()
         controlsContainer.remove()
         windowContainer.remove()
+        emptyMessage.remove()
         canvas.classList.remove('alloy-has-trace-overview')
         container.style.visibility = ''
         if (!hadGraphClass) container.classList.remove('visualizer-graph')

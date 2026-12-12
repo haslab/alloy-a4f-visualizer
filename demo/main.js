@@ -3,6 +3,10 @@ import { createVisualizer, normalizeDocument } from '../src/index.js'
 const status = document.getElementById('status')
 const visualizer = createVisualizer(document.getElementById('graph'))
 const controller = visualizer.trace
+document.getElementById('appearance').addEventListener('change', event => {
+    visualizer.setAppearance(event.target.value)
+    document.getElementById('instanceViewer').classList.toggle('demo-dark', event.target.value === 'dark')
+})
 document.getElementById('traceStates').addEventListener('change', event => {
     visualizer.setTraceStates(Number(event.target.value))
 })

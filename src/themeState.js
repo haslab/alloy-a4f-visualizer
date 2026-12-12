@@ -190,7 +190,8 @@ export function createThemeState({ onChange } = {}) {
             setting[property] = value
             return notify()
         }
-        return snapshot()
+        settings.push({ [key]: id, [property]: value })
+        return notify()
     }
 
     function addPrimSig(type, parent) {

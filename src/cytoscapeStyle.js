@@ -30,13 +30,13 @@ export function createCytoscapeStyle(sigSettings, relationSettings, appearance =
                     const sigs = ele.data().subsetSigs
                     return sigSettings.getInheritedAtomShape(sigs.length > 0 ? sigs[0] : ele.data().type)
                 },
-                visibility(ele) {
-                    if (ele.data().type === 'seq/Int') return 'hidden'
+                display(ele) {
+                    if (ele.data().type === 'seq/Int') return 'none'
                     let visible = true
                     const sigs = ele.data().subsetSigs
                     if (sigs.length > 0) sigs.forEach(sig => { visible = visible && sigSettings.getInheritedAtomVisibility(sig) })
                     else visible = sigSettings.getInheritedAtomVisibility(ele.data().type)
-                    return visible ? 'hidden' : 'visible'
+                    return visible ? 'none' : 'element'
                 },
                 width: 'label', height: 'label',
                 'padding-bottom': '10px', 'padding-top': '10px',

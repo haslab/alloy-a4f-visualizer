@@ -51,8 +51,8 @@ export function createTraceControls(container, {
         const radius = 13
         const position = controller.position()
         const total = Math.max(length, position + visibleStates())
-        const width = Math.min(7, total) * spacing + 16
-        const left = Math.max(0, Math.min(position * spacing - (width - spacing) / 2, total * spacing + 16 - width))
+        const width = Math.min(7, total) * spacing
+        const left = Math.max(0, Math.min(position * spacing - (width - spacing) / 2, total * spacing - width))
         overview.setAttribute('viewBox', `${left} 0 ${width} 72`)
         overview.replaceChildren()
         for (let state = 0; state < total - 1; state++) {
@@ -109,7 +109,7 @@ export function createTraceControls(container, {
         current.textContent = hasState ? index : ''
         if (hasState) renderOverview(index)
         else overview.replaceChildren()
-        next.innerHTML = iconMarkup(hasState && controller.position() >= controller.loop() ? 'undo' : 'arrow-right')
+        next.innerHTML = iconMarkup(hasState && controller.position() + visibleStates() - 1 >= controller.length() - 1 ? 'undo' : 'arrow-right')
     }
 
     function navigate(action) {

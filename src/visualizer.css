@@ -28,6 +28,24 @@
     min-width: 0;
 }
 .alloy-trace-window[hidden] { display: none !important; }
+.alloy-empty-instance {
+    position: absolute;
+    top: 8px;
+    left: 0;
+    right: 0;
+    width: fit-content;
+    max-width: calc(100% - 24px);
+    margin: 0 auto;
+    padding: 5px 10px;
+    z-index: 1;
+    text-align: center;
+    color: #667f7d;
+    border: 1px solid #9db1ae;
+    pointer-events: none;
+}
+.alloy-empty-instance[hidden] { display: none !important; }
+.alloy-has-trace-overview .alloy-empty-instance { top: 80px; }
+.alloy-has-trace-overview .alloy-trace-pane .alloy-empty-instance { top: 8px; }
 .alloy-trace-pane {
     position: relative;
     min-width: 0;

@@ -53,6 +53,98 @@ test('the actual demo lays out the single instance without overlap and applies t
     expect(await page.evaluate(() => document.getElementById('graph')._cyreg.cy.getElementById('Room$0').style('background-color'))).toBe('rgb(255,65,54)')
 })
 
+test('demo appearance switch restyles the same graph without changing its theme', async ({ page }) => {
+    await page.goto('/')
+    await page.selectOption('#example', 'instance.json')
+    await expect(page.locator('#status')).toHaveText('Loaded 1 state.')
+    const before = await page.evaluate(() => document.getElementById('graph')._cyreg.cy.nodes().map(node => node.id()))
+    await page.selectOption('#appearance', 'dark')
+    await expect(page.locator('#instanceViewer')).toHaveClass(/demo-dark/)
+    expect(await page.evaluate(() => document.getElementById('graph')._cyreg.cy.nodes()[0].style('color'))).toBe('rgb(243,244,246)')
+    expect(await page.evaluate(() => document.getElementById('graph')._cyreg.cy.nodes().map(node => node.id()))).toEqual(before)
+    await page.selectOption('#appearance', 'light')
+    await expect(page.locator('#instanceViewer')).not.toHaveClass(/demo-dark/)
+    expect(await page.evaluate(() => document.getElementById('graph')._cyreg.cy.nodes()[0].style('color'))).toBe('rgb(0,0,0)')
+})
+
+test('hiding a signature hides incident relations and restoring it shows them again', async ({ page }) => {
+    await load(page, 'instance.json')
+    const visibility = () => page.evaluate(() => {
+        const graph = window.testGraph
+        return {
+            people: graph.nodes().filter(node => node.data('type') === 'Person').map(node => node.visible()),
+            room: graph.getElementById('Room$0').visible(),
+            relations: graph.edges().map(edge => ({ name: edge.data('relation'), visible: edge.visible() }))
+        }
+    })
+    expect(await visibility()).toEqual({
+        people: [true, true], room: true,
+        relations: [{ name: 'knows', visible: true }, { name: 'visits', visible: true }]
+    })
+    await page.evaluate(() => window.visualizer.theme.updateAtomVisibility('Person', true))
+    await settle(page)
+    expect(await visibility()).toEqual({
+        people: [false, false], room: true,
+        relations: [{ name: 'knows', visible: false }, { name: 'visits', visible: false }]
+    })
+    expect(await page.evaluate(() => {
+        window.visualizer.theme.updateAtomVisibility('Room', true)
+        return document.querySelector('.alloy-empty-instance').hidden
+    })).toBe(false)
+    await expect(page.locator('.alloy-empty-instance')).toHaveText('All atoms hidden by theme.')
+    await page.evaluate(() => window.visualizer.theme.updateAtomVisibility('Room', false))
+    await settle(page)
+    await page.evaluate(() => window.visualizer.theme.updateAtomVisibility('Person', false))
+    await settle(page)
+    expect(await visibility()).toEqual({
+        people: [true, true], room: true,
+        relations: [{ name: 'knows', visible: true }, { name: 'visits', visible: true }]
+    })
+
+    await page.evaluate(() => window.visualizer.theme.updateAtomVisibility('Student:Person', true))
+    await settle(page)
+    expect(await visibility()).toEqual({
+        people: [false, true], room: true,
+        relations: [{ name: 'knows', visible: false }, { name: 'visits', visible: false }]
+    })
+    await page.evaluate(() => window.visualizer.theme.updateAtomVisibility('Student:Person', false))
+    await settle(page)
+    expect((await visibility()).relations.every(relation => relation.visible)).toBe(true)
+    await page.evaluate(() => window.visualizer.theme.updateShowAsArcs(window.testGraph.edges()[0].data(), false))
+    await settle(page)
+    expect(await page.evaluate(() => window.testGraph.edges().map(edge => ({
+        name: edge.data('relation'), visibility: edge.style('visibility')
+    })))).toEqual([
+        { name: 'knows', visibility: 'hidden' }, { name: 'visits', visibility: 'visible' }
+    ])
+})
+
+test('hiding a signature updates each visible trace pane', async ({ page }) => {
+    await load(page, 'trace.json')
+    await page.evaluate(() => window.visualizer.setTraceStates(2))
+    await settle(page)
+    const paneVisibility = () => page.evaluate(() => [...document.querySelectorAll('.alloy-trace-pane-graph')]
+        .map(pane => ({ nodes: pane._cyreg.cy.nodes().map(node => node.visible()),
+            edges: pane._cyreg.cy.edges().map(edge => edge.visible()) })))
+    expect(await paneVisibility()).toEqual([
+        { nodes: [true], edges: [] }, { nodes: [true, true], edges: [true] }
+    ])
+    await page.evaluate(() => window.visualizer.theme.updateAtomVisibility('Node', true))
+    await settle(page)
+    expect(await paneVisibility()).toEqual([
+        { nodes: [false], edges: [] }, { nodes: [false, false], edges: [false] }
+    ])
+})
+
+test('the theme menu shows the empty-canvas message on the last hide action', async ({ page }) => {
+    await load(page, 'instance.json')
+    await page.evaluate(() => window.testGraph.getElementById('Person$1').emit('cxttap'))
+    await page.locator('.alloy-visualizer-menu a[data-action="hide"]').click()
+    await page.evaluate(() => window.testGraph.getElementById('Room$0').emit('cxttap'))
+    await page.locator('.alloy-visualizer-menu a[data-action="hide"]').click()
+    expect(await page.locator('.alloy-empty-instance').evaluate(element => element.hidden)).toBe(false)
+})
+
 test('demo navigation uses official inline SVGs without icon CSS or font requests', async ({ page }) => {
     const fontRequests = []
     page.on('request', request => { if (request.url().includes('fortawesome') || request.url().includes('.woff2')) fontRequests.push(request.url()) })
@@ -67,6 +159,8 @@ test('demo navigation uses official inline SVGs without icon CSS or font request
     expect(size.height).toBe(48)
     expect(size.width).toBeGreaterThan(48)
     await next.click()
+    await expect(next.locator('svg')).toHaveAttribute('data-icon', 'arrow-right')
+    await next.click()
     await expect(next.locator('svg')).toHaveAttribute('data-icon', 'undo')
     await next.click()
     await expect(next.locator('svg')).toHaveAttribute('data-icon', 'undo')
@@ -75,12 +169,32 @@ test('demo navigation uses official inline SVGs without icon CSS or font request
     await expect(page.getByRole('button', { name: 'Next trace state', exact: true })).toBeEnabled()
 })
 
+test('multi-state next icon follows the last visible state', async ({ page }) => {
+    await load(page, 'trace.json')
+    await page.evaluate(() => window.visualizer.setTraceStates(2))
+    const next = page.getByRole('button', { name: 'Next trace state' })
+    await expect(next.locator('svg')).toHaveAttribute('data-icon', 'arrow-right')
+    await next.click()
+    await expect(next.locator('svg')).toHaveAttribute('data-icon', 'undo')
+    await next.click()
+    await expect(next.locator('svg')).toHaveAttribute('data-icon', 'undo')
+})
+
 test('trace overview shows the loop and navigates to a selected state', async ({ page }) => {
     await load(page, 'trace.json')
     const overview = page.locator('.alloy-trace-overview')
     await expect(overview).toBeVisible()
     await expect(overview.locator('.alloy-trace-overview-state')).toHaveCount(3)
     await expect(overview.locator('.alloy-trace-overview-arrow')).toHaveCount(3)
+    const offset = await page.evaluate(() => {
+        const svg = document.querySelector('.alloy-trace-overview')
+        const states = [...svg.querySelectorAll('.alloy-trace-overview-state circle')]
+        const first = states[0].getBoundingClientRect()
+        const last = states.at(-1).getBoundingClientRect()
+        const canvas = document.querySelector('.visualizer-canvas').getBoundingClientRect()
+        return (first.left + first.width / 2 + last.left + last.width / 2) / 2 - (canvas.left + canvas.width / 2)
+    })
+    expect(Math.abs(offset)).toBeLessThan(1)
     await overview.getByRole('button', { name: 'Go to trace position 2 (state 2)' }).click()
     await expect(page.locator('.alloy-trace-current')).toHaveText('2')
     await page.evaluate(() => window.visualizer.setTraceStates(2))
@@ -340,6 +454,8 @@ test('changing an established trace window reuses the shared layout', async ({ p
 })
 
 test('empty traces still display separate state panes', async ({ page }) => {
+    const canvasMessage = page.locator('.visualizer-canvas > .alloy-empty-instance')
+    await expect(canvasMessage).toBeHidden()
     await page.evaluate(() => window.visualizer.setTraceStates(2))
     await page.evaluate(() => window.visualizer.setDocument({
         states: [
@@ -350,8 +466,49 @@ test('empty traces still display separate state panes', async ({ page }) => {
     const panes = page.locator('.alloy-trace-pane')
     await expect(panes).toHaveCount(2)
     await expect(panes.locator('.alloy-trace-pane-label')).toHaveText(['0', '1'])
+    const paneMessages = panes.locator('.alloy-empty-instance')
+    await expect(paneMessages).toHaveText(['No atoms in this instance.', 'No atoms in this instance.'])
+    await expect(paneMessages.nth(0)).toBeVisible()
+    await expect(paneMessages.nth(1)).toBeVisible()
+    await expect(canvasMessage).toBeHidden()
+    expect(await page.evaluate(() => document.querySelector('.alloy-trace-pane .alloy-empty-instance').getBoundingClientRect().top
+        >= document.querySelector('.alloy-trace-overview').getBoundingClientRect().bottom)).toBe(true)
     await page.evaluate(() => window.visualizer.trace.next())
     await expect(panes.locator('.alloy-trace-pane-label')).toHaveText(['1', '0'])
+    await page.evaluate(() => window.visualizer.setDocument({
+        states: [{ types: [], sets: [], rels: [] }], loop: -1
+    }))
+    await expect(canvasMessage).toBeVisible()
+    await load(page, 'instance.json')
+    await expect(canvasMessage).toBeHidden()
+})
+
+test('mixed trace window labels only its empty pane', async ({ page }) => {
+    await page.evaluate(() => window.visualizer.setTraceStates(2))
+    await page.evaluate(() => window.visualizer.setDocument({ states: [
+        { types: [], sets: [], rels: [] },
+        { types: [{ name: 'A', parent: null, atoms: ['A$0'] }], sets: [], rels: [] }
+    ], loop: 0 }))
+    const messages = page.locator('.alloy-trace-pane .alloy-empty-instance')
+    await expect(messages.nth(0)).toBeVisible()
+    await expect(messages.nth(1)).toBeHidden()
+    await page.evaluate(() => window.visualizer.trace.next())
+    await expect(messages.nth(0)).toBeHidden()
+    await expect(messages.nth(1)).toBeVisible()
+})
+
+test('empty message follows the visible trace state', async ({ page }) => {
+    await page.evaluate(() => window.visualizer.setDocument({ states: [
+        { types: [], sets: [], rels: [] },
+        { types: [{ name: 'A', parent: null, atoms: ['A$0'] }], sets: [], rels: [] }
+    ], loop: 0 }))
+    const emptyMessage = page.locator('.alloy-empty-instance')
+    await expect(emptyMessage).toBeVisible()
+    await expect(emptyMessage).toHaveText('No atoms in this instance.')
+    await page.evaluate(() => window.visualizer.trace.next())
+    await expect(emptyMessage).toBeHidden()
+    await page.evaluate(() => window.visualizer.trace.previous())
+    await expect(emptyMessage).toBeVisible()
 })
 
 test('multi-state projection applies to each visible state without changing the source document', async ({ page }) => {

@@ -373,6 +373,14 @@ describe('Alloy visualizer core', function() {
         ])
     })
 
+    it('applies relation visibility updates before a relation setting is read', function() {
+        const theme = createThemeState()
+        const relation = { parent_sig: 'Person', relation: 'knows' }
+        theme.updateShowAsArcs(relation, false)
+        assert.equal(theme.isShowAsArcsOn(relation), false)
+        assert.deepEqual(theme.getAllHiddenRels(), ['Person<:knows'])
+    })
+
     it('preserves Alloy4Fun theme defaults, hierarchy, and hidden-element behavior', function() {
         const theme = createThemeState()
         theme.setHierarchy({
