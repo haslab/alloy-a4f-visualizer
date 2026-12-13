@@ -45,7 +45,7 @@ export function createTraceControls(container, {
     const columns = document.createElement('button')
     columns.type = 'button'
     columns.className = 'alloy-trace-columns'
-    columns.setAttribute('aria-label', 'Change visible trace columns')
+    columns.setAttribute('aria-label', 'Change visible states')
     columns.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="4" width="9" height="16" rx="1"/><rect x="13" y="4" width="9" height="16" rx="1"/></svg>'
     columns.addEventListener('click', () => onVisibleStatesChange(visibleStates() % 4 + 1))
     const markerId = `alloy-trace-arrow-${nextOverviewId++}`
@@ -115,7 +115,7 @@ export function createTraceControls(container, {
         current.hidden = !hasState
         current.textContent = hasState ? index : ''
         columns.hidden = !hasState
-        columns.title = `Visible trace columns: ${visibleStates()} (click to change)`
+        columns.title = `${visibleStates()} parallel states`
         if (hasState) renderOverview(index)
         else overview.replaceChildren()
         next.innerHTML = iconMarkup(hasState && controller.position() + visibleStates() - 1 >= controller.length() - 1 ? 'undo' : 'arrow-right')
