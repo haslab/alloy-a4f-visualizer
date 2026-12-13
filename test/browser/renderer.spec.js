@@ -364,7 +364,7 @@ test('demo displays a rolling two-state trace window in separate canvases', asyn
     await page.goto('/')
     await page.selectOption('#example', 'trace.json')
     await expect(page.locator('#status')).toHaveText('Loaded 3 states.')
-    await page.getByRole('button', { name: 'Change visible trace columns' }).click()
+    await page.getByRole('button', { name: 'Change visible states' }).click()
     const panes = page.locator('.alloy-trace-pane')
     await expect(panes).toHaveCount(2)
     await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.alloy-trace-pane-graph')]
@@ -405,7 +405,7 @@ test('demo displays a rolling two-state trace window in separate canvases', asyn
 test('trace column control cycles and is hidden for static instances', async ({ page }) => {
     await page.goto('/')
     await page.selectOption('#example', 'instance.json')
-    const columns = page.getByRole('button', { name: 'Change visible trace columns' })
+    const columns = page.getByRole('button', { name: 'Change visible states' })
     await expect(columns).toBeHidden()
     await page.selectOption('#example', 'trace.json')
     await expect(columns).toBeVisible()
