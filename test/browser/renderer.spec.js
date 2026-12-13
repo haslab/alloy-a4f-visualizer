@@ -47,7 +47,7 @@ test('the actual demo lays out the single instance without overlap and applies t
             expect(a.x2 <= b.x1 || b.x2 <= a.x1 || a.y2 <= b.y1 || b.y2 <= a.y1).toBe(true)
         }
     }
-    await page.evaluate(() => document.getElementById('graph')._cyreg.cy.getElementById('Room$0').emit('cxttap'))
+    await page.evaluate(() => { document.getElementById('graph')._cyreg.cy.getElementById('Room$0').emit('cxttap') })
     // Theme pickers live inside expandable menu sections; dispatch change directly.
     await page.locator('.changeAtomColorPicker[elm="Room"]').selectOption('#FF4136', { force: true })
     expect(await page.evaluate(() => document.getElementById('graph')._cyreg.cy.getElementById('Room$0').style('background-color'))).toBe('rgb(255,65,54)')
@@ -138,9 +138,9 @@ test('hiding a signature updates each visible trace pane', async ({ page }) => {
 
 test('the theme menu shows the empty-canvas message on the last hide action', async ({ page }) => {
     await load(page, 'instance.json')
-    await page.evaluate(() => window.testGraph.getElementById('Person$1').emit('cxttap'))
+    await page.evaluate(() => { window.testGraph.getElementById('Person$1').emit('cxttap') })
     await page.locator('.alloy-visualizer-menu a[data-action="hide"]').click()
-    await page.evaluate(() => window.testGraph.getElementById('Room$0').emit('cxttap'))
+    await page.evaluate(() => { window.testGraph.getElementById('Room$0').emit('cxttap') })
     await page.locator('.alloy-visualizer-menu a[data-action="hide"]').click()
     expect(await page.locator('.alloy-empty-instance').evaluate(element => element.hidden)).toBe(false)
 })
