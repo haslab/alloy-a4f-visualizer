@@ -19,6 +19,11 @@
     box-sizing: border-box;
 }
 .visualizer-graph { width: 100%; height: 100%; }
+.visualizer-canvas.alloy-appearance-dark { background: #111827; }
+.alloy-appearance-dark .alloy-trace-overview,
+.alloy-appearance-dark .alloy-projection-controls { color: #e5e7eb; }
+.alloy-appearance-dark .alloy-trace-overview-state.is-visible circle { fill: #111827; }
+.alloy-appearance-dark .alloy-empty-instance { color: #cbd5e1; border-color: #64748b; }
 .alloy-has-trace-overview .visualizer-graph { position: relative; top: 72px; height: calc(100% - 72px); }
 .alloy-has-trace-overview .alloy-trace-window { top: 72px; }
 .alloy-trace-window {

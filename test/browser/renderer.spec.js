@@ -59,11 +59,11 @@ test('demo appearance switch restyles the same graph without changing its theme'
     await expect(page.locator('#status')).toHaveText('Loaded 1 state.')
     const before = await page.evaluate(() => document.getElementById('graph')._cyreg.cy.nodes().map(node => node.id()))
     await page.selectOption('#appearance', 'dark')
-    await expect(page.locator('#instanceViewer')).toHaveClass(/demo-dark/)
+    await expect(page.locator('#instanceViewer')).toHaveCSS('background-color', 'rgb(17, 24, 39)')
     expect(await page.evaluate(() => document.getElementById('graph')._cyreg.cy.nodes()[0].style('color'))).toBe('rgb(243,244,246)')
     expect(await page.evaluate(() => document.getElementById('graph')._cyreg.cy.nodes().map(node => node.id()))).toEqual(before)
     await page.selectOption('#appearance', 'light')
-    await expect(page.locator('#instanceViewer')).not.toHaveClass(/demo-dark/)
+    await expect(page.locator('#instanceViewer')).not.toHaveCSS('background-color', 'rgb(17, 24, 39)')
     expect(await page.evaluate(() => document.getElementById('graph')._cyreg.cy.nodes()[0].style('color'))).toBe('rgb(0,0,0)')
 })
 

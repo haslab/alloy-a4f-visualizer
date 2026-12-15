@@ -5,7 +5,6 @@ const visualizer = createVisualizer(document.getElementById('graph'))
 const controller = visualizer.trace
 document.getElementById('appearance').addEventListener('change', event => {
     visualizer.setAppearance(event.target.value)
-    document.getElementById('instanceViewer').classList.toggle('demo-dark', event.target.value === 'dark')
 })
 
 function loadDocument(documentValue) {

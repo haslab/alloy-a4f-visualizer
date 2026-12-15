@@ -477,6 +477,7 @@ export function createVisualizer(container, {
     function setAppearance(value) {
         if (value !== 'dark' && value !== 'light') throw new RangeError(`Unknown appearance: ${value}`)
         currentAppearance = value
+        canvas.classList.toggle('alloy-appearance-dark', value === 'dark')
         graph.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
         for (const pane of windowRenderers) pane.renderer.style(createCytoscapeStyle(themeState, themeState, currentAppearance))
         return currentAppearance
@@ -595,6 +596,7 @@ export function createVisualizer(container, {
         windowContainer.remove()
         emptyMessage.remove()
         canvas.classList.remove('alloy-has-trace-overview')
+        canvas.classList.remove('alloy-appearance-dark')
         container.style.visibility = ''
         if (!hadGraphClass) container.classList.remove('visualizer-graph')
         if (!hadCanvasClass) canvas.classList.remove('visualizer-canvas')
@@ -616,6 +618,7 @@ export function createVisualizer(container, {
         currentLayout = themeState.getLayout()
     }
     const initialProjection = projection || preferences?.projection
+    canvas.classList.toggle('alloy-appearance-dark', currentAppearance === 'dark')
     if (initialProjection) projectionController.setProjection(initialProjection.assignments || initialProjection)
     if (initialDocument) setDocument(initialDocument)
 
@@ -625,6 +628,7 @@ export function createVisualizer(container, {
         projection: projectionController,
         setDocument,
         setTraceStates,
+        getTraceStates: () => visibleTraceStates,
         setTheme,
         setAppearance,
         snapshot,
