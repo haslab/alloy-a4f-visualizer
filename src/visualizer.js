@@ -419,6 +419,12 @@ export function createVisualizer(container, {
         windowContainer.hidden = true
         traceContainer.classList.remove('alloy-multi-state')
         container.style.visibility = ''
+        if (layout && isMultiStateTrace()) {
+            // The trace layout installs the union graph itself. Don't queue
+            // styles for a single-state graph that it will immediately remove.
+            applyCurrentLayout()
+            return
+        }
         const graphData = instanceToGraph(instance)
         themeState.setHierarchy(hierarchyFor(graphData))
         graph.style(createCytoscapeStyle(themeState, themeState, currentAppearance))

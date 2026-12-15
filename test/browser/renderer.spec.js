@@ -415,6 +415,17 @@ test('trace column control cycles and is hidden for static instances', async ({ 
     }
 })
 
+test('opening a trace with a saved column count lays out the union directly', async ({ page }) => {
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.evaluate(() => { window.visualizer.setTraceStates(2) })
+    await load(page, 'trace.json')
+    await expect(page.locator('.alloy-trace-pane:visible')).toHaveCount(2)
+    await load(page, 'trace.json')
+    await expect(page.locator('.alloy-trace-pane:visible')).toHaveCount(2)
+    expect(errors).toEqual([])
+})
+
 test('dragging a repeated atom updates its shared position in every visible state', async ({ page }) => {
     await load(page, 'trace.json')
     await page.evaluate(() => window.visualizer.setTraceStates(2))
