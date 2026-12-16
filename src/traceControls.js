@@ -48,6 +48,10 @@ export function createTraceControls(container, {
     columns.setAttribute('aria-label', 'Change visible states')
     columns.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="4" width="9" height="16" rx="1"/><rect x="13" y="4" width="9" height="16" rx="1"/></svg>'
     columns.addEventListener('click', () => onVisibleStatesChange(visibleStates() % 4 + 1))
+    columns.addEventListener('contextmenu', event => {
+        event.preventDefault()
+        onVisibleStatesChange((visibleStates() + 2) % 4 + 1)
+    })
     const markerId = `alloy-trace-arrow-${nextOverviewId++}`
     container.replaceChildren(previous, next, current, overview, columns)
 
@@ -115,7 +119,8 @@ export function createTraceControls(container, {
         current.hidden = !hasState
         current.textContent = hasState ? index : ''
         columns.hidden = !hasState
-        columns.title = `${visibleStates()} parallel states`
+        container.style.setProperty('--alloy-trace-arrow-max-width', `${40 / visibleStates()}%`)
+        columns.title = `${visibleStates()} parallel states · Click to cycle forward, right-click to cycle backward`
         if (hasState) renderOverview(index)
         else overview.replaceChildren()
         next.innerHTML = iconMarkup(hasState && controller.position() + visibleStates() - 1 >= controller.length() - 1 ? 'undo' : 'arrow-right')
@@ -133,6 +138,7 @@ export function createTraceControls(container, {
 
     return {
         element: container,
+        navigationWidth: () => Math.max(previous.offsetWidth, next.offsetWidth),
         update: render,
         destroy() {
             unsubscribe()

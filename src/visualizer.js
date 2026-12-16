@@ -260,6 +260,21 @@ export function createVisualizer(container, {
         windowContainer.style.gridTemplateColumns = `repeat(${visibleTraceStates}, minmax(0, 1fr))`
     }
 
+    function fitTraceBounds(renderer, bounds, verticalPadding = 20) {
+        const width = renderer.width()
+        const height = renderer.height()
+        // Leave room for the overlaid arrows at fit time without clipping the
+        // graph surface or restricting subsequent manual pan and drag.
+        const inset = Math.min(Math.max(20, traceControls.navigationWidth() + 4), width * 0.45)
+        const zoom = Math.min((width - 2 * inset) / Math.max(bounds.w, 1),
+            (height - 2 * verticalPadding) / Math.max(bounds.h, 1), renderer.maxZoom())
+        if (!Number.isFinite(zoom) || zoom <= 0) return
+        renderer.viewport({ zoom, pan: {
+            x: width / 2 - zoom * (bounds.x1 + bounds.x2) / 2,
+            y: height / 2 - zoom * (bounds.y1 + bounds.y2) / 2
+        } })
+    }
+
     function fitWindow() {
         const elements = graph.elements(':visible')
         if (elements.length === 0) return
@@ -268,13 +283,7 @@ export function createVisualizer(container, {
         try {
             for (const { renderer } of windowRenderers) {
                 renderer.resize()
-                const zoom = Math.min((renderer.width() - 40) / Math.max(bounds.w, 1),
-                    (renderer.height() - 60) / Math.max(bounds.h, 1))
-                if (!Number.isFinite(zoom) || zoom <= 0) continue
-                renderer.viewport({ zoom, pan: {
-                    x: renderer.width() / 2 - zoom * (bounds.x1 + bounds.x2) / 2,
-                    y: renderer.height() / 2 - zoom * (bounds.y1 + bounds.y2) / 2
-                } })
+                fitTraceBounds(renderer, bounds, 30)
             }
         } finally {
             syncingViewport = false
@@ -387,7 +396,7 @@ export function createVisualizer(container, {
                         renderTraceWindow()
                         fitWindow()
                     } else {
-                        graph.fit(layoutElements, 20)
+                        fitTraceBounds(graph, layoutElements.boundingBox())
                         render(visualizerState.projectedInstance(), { layout: false, capturePositions: false })
                     }
                 })
@@ -523,7 +532,8 @@ export function createVisualizer(container, {
                 renderTraceWindow()
                 fitWindow()
             } else if (wasMultiState) {
-                graph.fit(graph.elements(':visible'), 20)
+                const elements = graph.elements(':visible')
+                if (elements.length > 0) fitTraceBounds(graph, elements.boundingBox())
                 render(visualizerState.projectedInstance(), { layout: false, capturePositions: false })
             } else {
                 // The first multi-state view needs the trace-wide union graph

@@ -188,9 +188,11 @@
     z-index: 10;
     margin: 0;
     padding: 0;
+    max-width: var(--alloy-trace-arrow-max-width);
     font-size: 48px;
     transform: translateY(-50%);
 }
+.alloy-trace-controls > button .alloy-visualizer-icon { max-width: 100%; }
 .alloy-trace-previous { left: 0; padding-bottom: 0; }
 .alloy-trace-next { right: 0; }
 .alloy-has-trace-overview .alloy-trace-previous,

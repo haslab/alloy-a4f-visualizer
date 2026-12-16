@@ -19,8 +19,8 @@ test('revisiting a trace document preserves its layout and viewport', async ({ p
     const second = doc([['a$0','a$1'],['a$1','a$0'],['a$1','a$1'],['a$1','a$2']])
     const output = []
     let fits = 0
-    const fit = cy.fit.bind(cy)
-    cy.fit = (...args) => { fits++; return fit(...args) }
+    const viewport = cy.viewport.bind(cy)
+    cy.viewport = (...args) => { fits++; return viewport(...args) }
     for (const [label, document] of [['first', first], ['second', second], ['first-again', first], ['second-again', second]]) {
       const before = fits
       window.visualizer.setDocument(document)

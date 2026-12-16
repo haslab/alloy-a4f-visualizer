@@ -413,6 +413,33 @@ test('trace column control cycles and is hidden for static instances', async ({ 
         await columns.click()
         await expect(page.locator('.alloy-trace-pane:visible')).toHaveCount(count === 1 ? 0 : count)
     }
+    for (const count of [4, 3, 2, 1]) {
+        await columns.click({ button: 'right' })
+        await expect(page.locator('.alloy-trace-pane:visible')).toHaveCount(count === 1 ? 0 : count)
+    }
+})
+
+test('trace fitting keeps atoms clear of arrows without clipping the canvas', async ({ page }) => {
+    await load(page, 'trace.json')
+    const previous = page.getByRole('button', { name: 'Previous trace state', exact: true })
+    const next = page.getByRole('button', { name: 'Next trace state', exact: true })
+    for (const count of [1, 4]) {
+        await page.evaluate(count => { window.visualizer.setTraceStates(count) }, count)
+        const surface = page.locator(count === 1 ? '.visualizer-graph' : '.alloy-trace-window')
+        await expect(surface).toBeVisible()
+        await settle(page)
+        const [left, graph, right] = await Promise.all([previous, surface, next].map(element => element.boundingBox()))
+        expect(graph.x).toBeLessThan(left.x + left.width)
+        expect(graph.x + graph.width).toBeGreaterThan(right.x)
+        const bounds = await page.locator(count === 1 ? '.visualizer-graph' : '.alloy-trace-pane-graph')
+            .evaluateAll(surfaces => surfaces.map(surface => {
+                const x = surface.getBoundingClientRect().left
+                const box = surface._cyreg.cy.nodes(':visible').renderedBoundingBox()
+                return { left: x + box.x1, right: x + box.x2 }
+            }))
+        expect(bounds[0].left).toBeGreaterThanOrEqual(left.x + left.width)
+        expect(bounds.at(-1).right).toBeLessThanOrEqual(right.x)
+    }
 })
 
 test('opening a trace with a saved column count lays out the union directly', async ({ page }) => {
